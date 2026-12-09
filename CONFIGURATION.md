@@ -9,6 +9,7 @@ This guide covers advanced configuration options for the Laminar Helm chart.
 - [Cloud Provider](#cloud-provider)
 - [Container Images](#container-images)
 - [Secrets Management](#secrets-management)
+- [Required Secrets](#required-secrets)
 - [Postgres Schema](#postgres-schema)
 - [SQL Access to Postgres Entities](#sql-access-to-postgres-entities)
 - [Frontend URL (NEXT_PUBLIC_URL)](#frontend-url-next_public_url)
@@ -146,7 +147,7 @@ All secrets are provided in `secrets.data` in your `laminar.yaml` file:
 secrets:
   enabled: true
   data:
-    NEXTAUTH_SECRET: "your-secret"
+    # ...the required secrets, see Required Secrets below
     AWS_ACCESS_KEY_ID: "your-aws-access-key-id"
     AWS_SECRET_ACCESS_KEY: "your-secret-access-key"
     AWS_REGION: "us-east-1"
@@ -328,6 +329,134 @@ Install with:
 ```bash
 helm upgrade -i laminar . -f laminar.yaml
 ```
+
+## Required Secrets
+
+The chart ships no default passwords or keys. Set these in `secrets.data`, or source them from AWS Secrets Manager / Vault via `secretKeys`, or the install stops with `missing required secrets: ...`:
+
+| Key | Required when | Used for |
+|-----|---------------|----------|
+| `NEXTAUTH_SECRET` | `frontend.enabled` (default) | Signs sign-in sessions and workspace invitation links |
+| `AEAD_SECRET_KEY` | Always | Encrypts stored credentials: LLM provider keys, a license key saved in Settings, Slack tokens. Must be 64 hex characters |
+| `POSTGRES_PASSWORD` | `postgres.enabled` (default) | Bundled Postgres |
+| `CLICKHOUSE_PASSWORD` | `clickhouse.enabled` (default) | Bundled ClickHouse |
+| `CLICKHOUSE_RO_PASSWORD` | `appServer.enabled` (default) | The [read-only ClickHouse user](#read-only-clickhouse-user) that runs user-written SQL |
+| `RABBITMQ_DEFAULT_PASS` | `rabbitmq.enabled` (default) | Bundled RabbitMQ |
+| `RABBITMQ_ERLANG_COOKIE` | `rabbitmq.enabled` (default) | RabbitMQ node and CLI authentication |
+| `QUICKWIT_DATABASE_URL` | Quickwit enabled | Quickwit's metastore in Postgres: `postgres://<POSTGRES_USER>:<POSTGRES_PASSWORD>@laminar-postgres-service:5432/postgres` |
+
+Generate the passwords and keys, and paste the output under `secrets.data`:
+
+```bash
+for k in NEXTAUTH_SECRET AEAD_SECRET_KEY POSTGRES_PASSWORD CLICKHOUSE_PASSWORD CLICKHOUSE_RO_PASSWORD RABBITMQ_DEFAULT_PASS RABBITMQ_ERLANG_COOKIE; do
+  echo "    $k: \"$(openssl rand -hex 32)\""
+done
+```
+
+This gives `CLICKHOUSE_RO_PASSWORD` its own value, which is right with `CLICKHOUSE_RO_USER: "ch_ro_user"` as in `laminar.yaml`. If you keep the chart's default `CLICKHOUSE_RO_USER: "default"` instead, set it to the same value as `CLICKHOUSE_PASSWORD`; see [Read-only ClickHouse user](#read-only-clickhouse-user).
+
+Keep these values somewhere durable. Postgres and RabbitMQ keep the password they first started with, and data encrypted with `AEAD_SECRET_KEY` can only be read with that key, so treat them as permanent once the install runs.
+
+The chart still builds `DATABASE_URL`, `RABBITMQ_URL` and `SLACK_ENCRYPTION_KEY` for you, as before.
+
+### Read-only ClickHouse user
+
+The SQL editor and the SQL API run the SQL your users write as `CLICKHOUSE_RO_USER`, not as the main `CLICKHOUSE_USER`. With a dedicated user, the frontend restricts it on every boot: `SELECT` on the `default` database only, no table functions that reach outside ClickHouse (`s3`, `url`, `postgresql`, …), and no access to the `pg` database that mirrors Postgres.
+
+- **New installs from `laminar.yaml`** use `CLICKHOUSE_RO_USER: "ch_ro_user"` with its own `CLICKHOUSE_RO_PASSWORD`. The bundled ClickHouse creates the user on its first start, from an init script the chart mounts. The script runs only on an empty data volume, and never stops ClickHouse from starting:
+  - If the user already exists (created earlier, or defined in a `users.d` config file), it is left exactly as it is. Its password must match `CLICKHOUSE_RO_PASSWORD`.
+  - If your policies block creating users, the script logs the error and ClickHouse starts normally. Create the user yourself, or set `CLICKHOUSE_RO_USER` to a user that already exists.
+  - With an external ClickHouse (`clickhouse.enabled: false`), the chart never creates or changes users.
+- **The chart default, `CLICKHOUSE_RO_USER: "default"`**, is the main ClickHouse user. It's what installs created before 0.4.0 use, and upgrades keep it. User-written SQL then runs with the main user's privileges, checked only by the app's query validator, and `CLICKHOUSE_RO_PASSWORD` must equal `CLICKHOUSE_PASSWORD`.
+
+To switch an existing install to a dedicated user, create it, then point the chart at it. Generate the new password with `openssl rand -hex 32`:
+
+```bash
+kubectl exec laminar-clickhouse-0 -- sh -c 'clickhouse-client --password "$CLICKHOUSE_PASSWORD" \
+  --param_pw="<new password>" \
+  -q "CREATE USER IF NOT EXISTS ch_ro_user IDENTIFIED WITH sha256_password BY {pw:String}"'
+```
+
+Set `CLICKHOUSE_RO_USER: "ch_ro_user"` and `CLICKHOUSE_RO_PASSWORD: "<new password>"`, upgrade, then restart the frontend first, so it grants the user its privileges, and the app server after it:
+
+```bash
+kubectl rollout restart deployment laminar-frontend && kubectl rollout status deployment laminar-frontend
+kubectl rollout restart deployment laminar-app-server laminar-app-server-consumer
+```
+
+ClickHouse never changes an existing user's password from the chart. To change `ch_ro_user`'s password later, run the same command with `ALTER USER ch_ro_user IDENTIFIED WITH sha256_password BY {pw:String}`, set the new value, upgrade, and restart the app server.
+
+### Upgrades and GitOps
+
+On `helm upgrade`, a required key you haven't set keeps the value already in the release's `laminar-app-secrets` Secret, so existing installs upgrade without changes. A value you set always wins.
+
+Terraform's `helm_release` (Helm provider 2.x and 3.x) upgrades with cluster access, so it needs no change either.
+
+Tools that render the chart without reading the cluster can't see that Secret, and fail with the error above:
+
+- Argo CD.
+- `helm template`.
+- `helm upgrade --dry-run=client` (`--dry-run=server` works).
+- Terraform Helm provider 3.x with `experiments = { manifest = true }`, whose plan renders offline.
+
+For those, set the keys explicitly, **to the values the install already uses, never new ones**. Read them with:
+
+```bash
+kubectl get secret laminar-app-secrets -o json | jq '.data
+  | with_entries(select(.key | IN("NEXTAUTH_SECRET", "AEAD_SECRET_KEY", "POSTGRES_PASSWORD",
+      "CLICKHOUSE_PASSWORD", "CLICKHOUSE_RO_USER", "CLICKHOUSE_RO_PASSWORD", "RABBITMQ_DEFAULT_PASS",
+      "RABBITMQ_ERLANG_COOKIE", "QUICKWIT_DATABASE_URL")))
+  | map_values(@base64d)'
+```
+
+The same applies when reinstalling after `helm uninstall` with the volumes kept: the Secret is gone, but the databases still expect their original passwords.
+
+### Installs created before 0.4.0
+
+Chart versions before 0.4.0 shipped default values for these secrets that were the same for every install. If yours never overrode them, it still runs on them: upgrading keeps them, so nothing breaks, but we recommend replacing them.
+
+Pods read secrets only when they start, and changing the Secret doesn't restart them, so each step below ends with the restarts it needs. Replace one secret at a time. The commands use the default user names (`lmnr`, `admin`); adjust them if you changed `POSTGRES_USER` or `RABBITMQ_DEFAULT_USER`.
+
+- **`POSTGRES_PASSWORD`**: change it in Postgres first, then set the new value (and the password inside `QUICKWIT_DATABASE_URL`, if you use Quickwit), upgrade, and restart the app and Quickwit. `DATABASE_URL` follows automatically:
+
+  ```bash
+  kubectl exec laminar-postgres-0 -- psql -U lmnr -d lmnr -c "ALTER USER lmnr PASSWORD '<new>'"
+  helm upgrade laminar ./charts/laminar -f laminar.yaml
+  kubectl rollout restart deployment laminar-frontend laminar-app-server laminar-app-server-consumer
+  # If Quickwit is enabled:
+  kubectl rollout restart deployment laminar-quickwit-metastore laminar-quickwit-control-plane laminar-quickwit-janitor
+  kubectl rollout restart statefulset laminar-quickwit-indexer laminar-quickwit-searcher
+  ```
+
+- **`RABBITMQ_DEFAULT_PASS`**: the same order, since RabbitMQ stores its users on its volume:
+
+  ```bash
+  kubectl exec laminar-rabbitmq-0 -- rabbitmqctl change_password admin '<new>'
+  helm upgrade laminar ./charts/laminar -f laminar.yaml
+  kubectl rollout restart deployment laminar-app-server laminar-app-server-consumer laminar-frontend
+  ```
+
+- **`CLICKHOUSE_PASSWORD`**: ClickHouse reads it from the environment on every start, so set the new value, upgrade, and restart ClickHouse and the app. While `CLICKHOUSE_RO_USER` is the same user, set `CLICKHOUSE_RO_PASSWORD` to the new value too.
+
+  ```bash
+  helm upgrade laminar ./charts/laminar -f laminar.yaml
+  kubectl rollout restart statefulset laminar-clickhouse
+  kubectl rollout restart deployment laminar-frontend laminar-app-server laminar-app-server-consumer
+  ```
+
+- **`RABBITMQ_ERLANG_COOKIE`**: set the new value, upgrade, and run `kubectl rollout restart statefulset laminar-rabbitmq`.
+
+- **`NEXTAUTH_SECRET`**: set the new value, upgrade, and run `kubectl rollout restart deployment laminar-frontend`. Everyone is signed out, the CLI included, and pending invitation links stop working. Better Auth encrypts its JWT signing keys with this secret, so once the rollout finishes, delete them; new ones are created on first use:
+
+  ```bash
+  kubectl exec laminar-postgres-0 -- psql -U lmnr -d lmnr -c "DELETE FROM jwks"
+  ```
+
+  With a non-default [Postgres schema](#postgres-schema), use `<schema>.jwks`.
+
+- **`AEAD_SECRET_KEY`**: changing it makes everything encrypted with it unreadable. Saved LLM provider keys, a license key saved in Settings, and Slack connections (`SLACK_ENCRYPTION_KEY` defaults to this key) have to be entered again.
+
+These installs also run user-written SQL as the main ClickHouse user. [Read-only ClickHouse user](#read-only-clickhouse-user) shows how to move it to a dedicated one.
 
 ## Postgres Schema
 
@@ -661,7 +790,7 @@ Configure one or more OAuth providers in your `laminar.yaml`:
 secrets:
   enabled: true
   data:
-    NEXTAUTH_SECRET: "your-nextauth-secret"
+    # ...the required secrets, see Required Secrets
     AWS_ACCESS_KEY_ID: "your-aws-access-key"
     AWS_SECRET_ACCESS_KEY: "your-aws-secret-key"
     AWS_REGION: "us-east-1"
