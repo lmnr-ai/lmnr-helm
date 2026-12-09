@@ -1,4 +1,4 @@
-# CLAUDE.md — lmnr-helm
+ # CLAUDE.md — lmnr-helm
 
 Helm charts shipped to Laminar self-host customers. The chart in `charts/laminar/` is the user-facing artifact; `laminar.yaml` is the minimal-config example operators copy and edit.
 
@@ -14,12 +14,14 @@ Helm charts shipped to Laminar self-host customers. The chart in `charts/laminar
 Render with both AWS and an alternate (GCS / non-AWS) values file and parse the output as YAML. Helm renders successfully even when the result is malformed:
 
 ```bash
-helm lint charts/laminar -f laminar.yaml -f ci/test-secrets.yaml
-helm template test charts/laminar -f laminar.yaml -f ci/test-secrets.yaml > /tmp/render.yaml
+# Dummy values for the required secrets (see below); rendering fails without them.
+REQ=secrets.data.NEXTAUTH_SECRET=x,secrets.data.AEAD_SECRET_KEY=x,secrets.data.POSTGRES_PASSWORD=x,secrets.data.CLICKHOUSE_PASSWORD=x,secrets.data.CLICKHOUSE_RO_PASSWORD=x,secrets.data.RABBITMQ_DEFAULT_PASS=x,secrets.data.RABBITMQ_ERLANG_COOKIE=x,secrets.data.QUICKWIT_DATABASE_URL=x
+helm lint charts/laminar -f laminar.yaml
+helm template test charts/laminar -f laminar.yaml --set "$REQ" > /tmp/render.yaml
 python3 -c "import yaml; list(yaml.safe_load_all(open('/tmp/render.yaml')))"
 ```
 
-`ci/test-secrets.yaml` fills the required secrets (see below) with dummy values. Without it, rendering fails by design.
+`helm lint` passes even with required secrets missing: lint mode only logs a template `fail` as INFO. Use `helm template` without `--set "$REQ"` to check the missing-secrets error itself.
 
 A common failure mode: two `toYaml` blocks emitted back-to-back into a `env:` array merge their last and first entries onto a single line. Use `concat` in helpers that combine two lists, then a single `toYaml`.
 
@@ -57,7 +59,8 @@ Never compose one secret from another, including `CLICKHOUSE_RO_PASSWORD` from `
 - **Who creates it.** The app deliberately does not create it (lmnr-private `docs/internal/sql-query-engine.md`: "provisioned out of band"). On every boot the frontend only grants and revokes its privileges: `SELECT`/`dictGet` on `default.*`, no external table functions, no `pg.*`. That works because the chart sets `CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1`.
   - For self-hosters the chart is the provisioner. `clickhouse-initdb-configmap.yaml` is mounted at `/docker-entrypoint-initdb.d`, and the image runs it only on an empty data volume.
   - It runs `CREATE USER IF NOT EXISTS` with the password passed as a query parameter (`{pw:String}`, so no escaping), and always exits 0, since a non-zero exit stops ClickHouse from starting.
-- **Defaults.** `laminar.yaml` sets `lmnr_ro` for new installs, while the chart default stays `default`, the main user.
+  - It checks `system.users` first and leaves an existing user untouched. `IF NOT EXISTS` is not enough on its own: for a user defined in a `users.d` file it still errors (`ACCESS_STORAGE_READONLY`), and it needs `CREATE USER` privilege even when the user exists. Tested on 25.10 against an existing user, blocked creation, and both together.
+- **Defaults.** `laminar.yaml` sets `ch_ro_user` for new installs, while the chart default stays `default`, the main user.
   - Don't flip the chart default. Under Argo CD, where `lookup` is empty, existing installs would silently switch to a user their existing volume never created, and SQL would fail to log in.
   - With `default`, `CLICKHOUSE_RO_PASSWORD` must equal `CLICKHOUSE_PASSWORD`. `app-server` turns the read-only client off entirely when the password is unset.
 - Never `ALTER` the user's password from the chart. Rotation is manual (documented), matching how the app treats the externally managed Postgres `clickhouse_ro` role.

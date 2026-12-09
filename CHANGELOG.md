@@ -29,7 +29,7 @@ Existing installs:
 - ClickHouse restarts once during the upgrade: its pod gains an init script that
   creates a dedicated read-only user on a fresh volume. It never runs on an
   existing volume, so existing installs keep `CLICKHOUSE_RO_USER: "default"`.
-  `laminar.yaml` now sets `CLICKHOUSE_RO_USER: "lmnr_ro"` for new installs. See
+  `laminar.yaml` now sets `CLICKHOUSE_RO_USER: "ch_ro_user"` for new installs. See
   [Read-only ClickHouse user](CONFIGURATION.md#read-only-clickhouse-user) to
   move an existing install to it.
 

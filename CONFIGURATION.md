@@ -353,7 +353,7 @@ for k in NEXTAUTH_SECRET AEAD_SECRET_KEY POSTGRES_PASSWORD CLICKHOUSE_PASSWORD C
 done
 ```
 
-This gives `CLICKHOUSE_RO_PASSWORD` its own value, which is right with `CLICKHOUSE_RO_USER: "lmnr_ro"` as in `laminar.yaml`. If you keep the chart's default `CLICKHOUSE_RO_USER: "default"` instead, set it to the same value as `CLICKHOUSE_PASSWORD`; see [Read-only ClickHouse user](#read-only-clickhouse-user).
+This gives `CLICKHOUSE_RO_PASSWORD` its own value, which is right with `CLICKHOUSE_RO_USER: "ch_ro_user"` as in `laminar.yaml`. If you keep the chart's default `CLICKHOUSE_RO_USER: "default"` instead, set it to the same value as `CLICKHOUSE_PASSWORD`; see [Read-only ClickHouse user](#read-only-clickhouse-user).
 
 Keep these values somewhere durable. Postgres and RabbitMQ keep the password they first started with, and data encrypted with `AEAD_SECRET_KEY` can only be read with that key, so treat them as permanent once the install runs.
 
@@ -363,7 +363,10 @@ The chart still builds `DATABASE_URL`, `RABBITMQ_URL` and `SLACK_ENCRYPTION_KEY`
 
 The SQL editor and the SQL API run the SQL your users write as `CLICKHOUSE_RO_USER`, not as the main `CLICKHOUSE_USER`. With a dedicated user, the frontend restricts it on every boot: `SELECT` on the `default` database only, no table functions that reach outside ClickHouse (`s3`, `url`, `postgresql`, …), and no access to the `pg` database that mirrors Postgres.
 
-- **New installs from `laminar.yaml`** use `CLICKHOUSE_RO_USER: "lmnr_ro"` with its own `CLICKHOUSE_RO_PASSWORD`. ClickHouse creates the user on its first start, from an init script the chart mounts. The script runs only on an empty data volume.
+- **New installs from `laminar.yaml`** use `CLICKHOUSE_RO_USER: "ch_ro_user"` with its own `CLICKHOUSE_RO_PASSWORD`. The bundled ClickHouse creates the user on its first start, from an init script the chart mounts. The script runs only on an empty data volume, and never stops ClickHouse from starting:
+  - If the user already exists (created earlier, or defined in a `users.d` config file), it is left exactly as it is. Its password must match `CLICKHOUSE_RO_PASSWORD`.
+  - If your policies block creating users, the script logs the error and ClickHouse starts normally. Create the user yourself, or set `CLICKHOUSE_RO_USER` to a user that already exists.
+  - With an external ClickHouse (`clickhouse.enabled: false`), the chart never creates or changes users.
 - **The chart default, `CLICKHOUSE_RO_USER: "default"`**, is the main ClickHouse user. It's what installs created before 0.4.0 use, and upgrades keep it. User-written SQL then runs with the main user's privileges, checked only by the app's query validator, and `CLICKHOUSE_RO_PASSWORD` must equal `CLICKHOUSE_PASSWORD`.
 
 To switch an existing install to a dedicated user, create it, then point the chart at it. Generate the new password with `openssl rand -hex 32`:
@@ -371,17 +374,17 @@ To switch an existing install to a dedicated user, create it, then point the cha
 ```bash
 kubectl exec laminar-clickhouse-0 -- sh -c 'clickhouse-client --password "$CLICKHOUSE_PASSWORD" \
   --param_pw="<new password>" \
-  -q "CREATE USER IF NOT EXISTS lmnr_ro IDENTIFIED WITH sha256_password BY {pw:String}"'
+  -q "CREATE USER IF NOT EXISTS ch_ro_user IDENTIFIED WITH sha256_password BY {pw:String}"'
 ```
 
-Set `CLICKHOUSE_RO_USER: "lmnr_ro"` and `CLICKHOUSE_RO_PASSWORD: "<new password>"`, upgrade, then restart the frontend first, so it grants the user its privileges, and the app server after it:
+Set `CLICKHOUSE_RO_USER: "ch_ro_user"` and `CLICKHOUSE_RO_PASSWORD: "<new password>"`, upgrade, then restart the frontend first, so it grants the user its privileges, and the app server after it:
 
 ```bash
 kubectl rollout restart deployment laminar-frontend && kubectl rollout status deployment laminar-frontend
 kubectl rollout restart deployment laminar-app-server laminar-app-server-consumer
 ```
 
-ClickHouse never changes an existing user's password from the chart. To change `lmnr_ro`'s password later, run the same command with `ALTER USER lmnr_ro IDENTIFIED WITH sha256_password BY {pw:String}`, set the new value, upgrade, and restart the app server.
+ClickHouse never changes an existing user's password from the chart. To change `ch_ro_user`'s password later, run the same command with `ALTER USER ch_ro_user IDENTIFIED WITH sha256_password BY {pw:String}`, set the new value, upgrade, and restart the app server.
 
 ### Upgrades and GitOps
 

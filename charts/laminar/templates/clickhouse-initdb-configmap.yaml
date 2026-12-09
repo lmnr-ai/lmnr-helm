@@ -26,12 +26,18 @@ data:
       echo "read-only user: skipped, CLICKHOUSE_RO_PASSWORD is empty"
       exit 0
     fi
-    if clickhouse-client --host 127.0.0.1 -u "${CLICKHOUSE_USER:-default}" --password "${CLICKHOUSE_PASSWORD:-}" \
-        --param_pw="$CLICKHOUSE_RO_PASSWORD" \
+    client=(clickhouse-client --host 127.0.0.1 -u "${CLICKHOUSE_USER:-default}" --password "${CLICKHOUSE_PASSWORD:-}")
+    # An existing user (created earlier, or defined in a users.d file, where
+    # CREATE ... IF NOT EXISTS still errors) is left exactly as it is.
+    if [ "$("${client[@]}" --param_u="$ro_user" -q "SELECT count() FROM system.users WHERE name = {u:String}" 2>/dev/null)" = "1" ]; then
+      echo "read-only user: ${ro_user} already exists, left unchanged (its password must match CLICKHOUSE_RO_PASSWORD)"
+      exit 0
+    fi
+    if "${client[@]}" --param_pw="$CLICKHOUSE_RO_PASSWORD" \
         -q "CREATE USER IF NOT EXISTS ${ro_user} IDENTIFIED WITH sha256_password BY {pw:String}"; then
-      echo "read-only user: ${ro_user} ready"
+      echo "read-only user: created ${ro_user}"
     else
-      echo "read-only user: could not create ${ro_user}; SQL queries cannot log in until it exists"
+      echo "read-only user: could not create ${ro_user} (see the error above). Create it yourself, or set CLICKHOUSE_RO_USER to an existing user."
     fi
     exit 0
 {{- end }}

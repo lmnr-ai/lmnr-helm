@@ -132,7 +132,7 @@ secrets:
     AEAD_SECRET_KEY: ""
     POSTGRES_PASSWORD: ""
     CLICKHOUSE_PASSWORD: ""
-    CLICKHOUSE_RO_USER: "lmnr_ro" # dedicated read-only user for user-written SQL
+    CLICKHOUSE_RO_USER: "ch_ro_user" # dedicated read-only user for user-written SQL
     CLICKHOUSE_RO_PASSWORD: ""
     RABBITMQ_DEFAULT_PASS: ""
     RABBITMQ_ERLANG_COOKIE: ""

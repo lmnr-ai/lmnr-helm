@@ -41,7 +41,7 @@ secrets:
     CLICKHOUSE_PASSWORD: ""
     # Dedicated read-only ClickHouse user for user-written SQL, with its own
     # password. ClickHouse creates it on first start; keep the name stable.
-    CLICKHOUSE_RO_USER: "lmnr_ro"
+    CLICKHOUSE_RO_USER: "ch_ro_user"
     CLICKHOUSE_RO_PASSWORD: ""
     RABBITMQ_DEFAULT_PASS: ""
     RABBITMQ_ERLANG_COOKIE: ""

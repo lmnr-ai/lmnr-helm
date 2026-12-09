@@ -158,7 +158,7 @@ secrets:
     LLM_API_KEY: ""
     # App Server secrets
     # ClickHouse user that runs user-written SQL (SQL editor, SQL API). Prefer a
-    # dedicated user, as laminar.yaml sets (lmnr_ro): the ClickHouse init script
+    # dedicated user, as laminar.yaml sets (ch_ro_user): the ClickHouse init script
     # creates it on a fresh volume, and the frontend grants it read-only access
     # on boot. While it is CLICKHOUSE_USER ("default"), that SQL runs as the
     # admin user and CLICKHOUSE_RO_PASSWORD must equal CLICKHOUSE_PASSWORD.
