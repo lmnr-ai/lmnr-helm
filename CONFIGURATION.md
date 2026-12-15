@@ -662,9 +662,9 @@ helm upgrade -i laminar . -f laminar.yaml
 
 Docker Compose runs the open-source images (`frontend` and `app-server` on `ghcr.io/lmnr-ai`), which are licensed under Apache 2.0 and don't include the enterprise features. The Helm chart deploys the Enterprise Edition images (`frontend-ee`, `app-server-ee`, `frontend-ee-basepath`, and `pii-redactor-ee` on `ghcr.io/lmnr-ai`) by default. They are licensed under the [Laminar Enterprise License (Elastic License 2.0)](https://laminar.sh/policies/ee-license).
 
-The enterprise features are Signals, signal event clusters, alerts, the Slack integration, and the Laminar Agent (chat with trace, the agent on the CLI and in Slack, and the `ask_agent` and `get_trace_context` MCP tools). On the Enterprise Edition images, they run for a 30-day trial. The trial starts the first time you install, or upgrade to, a release that includes licensing. After the trial, they need a license key. The Slack integration needs a license key from the start. Tracing, search, dashboards, evaluations, and the other open-source features keep working without a key, and no data is deleted.
+The enterprise features are Signals, signal event clusters, alerts, the Slack integration, and the Laminar Agent (chat with trace, the agent on the CLI, and the `ask_agent` and `get_trace_context` MCP tools). On the Enterprise Edition images, they run for a 30-day trial. The trial starts the first time you install, or upgrade to, a release that includes licensing. After the trial, they need a license key. The Slack integration needs a license key from the start. Tracing, search, dashboards, evaluations, and the other open-source features keep working without a key, and no data is deleted.
 
-When the trial ends, the enterprise features pause until a license key is added. Pending Signal backfills resume once a key is added.
+Pending Signal backfills resume once a key is added.
 
 Add the key in one of two places:
 
@@ -742,8 +742,9 @@ For every connection a self-hosted deployment makes outside your infrastructure,
 
 ## LLM Provider
 
-All AI features (chat-with-trace, SQL-with-AI, signals) share one unified set
-of environment variables:
+Chat-with-trace and SQL-with-AI share one unified set of environment variables.
+Signals use the LLM profiles you add in the app instead (each Signal picks a
+profile), so they don't need `LLM_API_KEY`. The variables are:
 
 - `LLM_PROVIDER` — one of `gemini` (default), `openai`, `bedrock`. Set via
   `frontend.env.llmProvider`, `appServer.env.llmProvider`, and
@@ -761,9 +762,10 @@ of environment variables:
 - `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_REGION` — used by
   `bedrock` instead of `LLM_API_KEY`. Set via `secrets.data`.
 
-`signalsEnabled` and `agentChatEnabled` on the frontend default to `"true"`;
-AI features in the frontend are active as soon as `LLM_API_KEY` (or AWS
-credentials for Bedrock) is populated.
+`signalsEnabled` and `agentChatEnabled` on the frontend default to `"true"`.
+Chat-with-trace and SQL-with-AI are active as soon as `LLM_API_KEY` (or AWS
+credentials for Bedrock) is populated. Signals created before LLM profiles
+existed keep using these variables until you point them at a profile.
 
 ### Gemini (default)
 
