@@ -35,7 +35,16 @@ Self-hosters use the brokered OAuth flow via `secrets.data`: `SLACK_BROKER_URL` 
 
 ## Enterprise license and telemetry
 
-The `-ee` images run EE features (Signals, clusters, alerts, Laminar Agent) for a 30-day trial, then need `LMNR_LICENSE_KEY`. The key can also be saved in the app (Settings -> License), and the env value wins. It goes through `secrets.data` like any secret, so empty values are skipped by `secrets.yaml` (an empty env var would otherwise be read as an invalid key). The images are ELv2 (https://laminar.sh/policies/ee-license), and there is deliberately no `acceptLicense` value. The usage heartbeat opt-out (`LAMINAR_TELEMETRY_DISABLED`, frontend only) deliberately has NO typed value in `values.yaml`, so it isn't advertised as a toggle; CONFIGURATION.md documents it via `frontend.extraEnv`. Keep the heartbeat contents there in sync with lmnr's privacy notice.
+The `-ee` images run EE features (Signals, clusters, alerts, Laminar Agent) for a 30-day trial, then need `LMNR_LICENSE_KEY`. The key can also be saved in the app (Settings -> License), and the env value wins. It goes through `secrets.data` like any secret, so empty values are skipped by `secrets.yaml` (an empty env var would otherwise be read as an invalid key). The images are ELv2 (https://laminar.sh/policies/ee-license), and there is deliberately no `acceptLicense` value. The usage heartbeat opt-out (`LAMINAR_TELEMETRY_DISABLED`, frontend only) deliberately has NO typed value in `values.yaml`, so it isn't advertised as a toggle; CONFIGURATION.md documents it via `frontend.extraEnv`.
+
+## Shared wording with the main docs and the lmnr README (LAM-2712)
+
+Enterprise security reviewers read the main docs, the lmnr README and this repo side by side, so these topics use the SAME sentences in all three (copy them, don't paraphrase): the "Images and licensing" / "Enterprise License" paragraphs (`-ee` images, ELv2, the enterprise feature list including the Laminar Agent, the 30-day trial that starts on install OR upgrade), the short usage-heartbeat paragraph, and the sign-in provider sentence (Microsoft is written "Microsoft (Entra ID)"; Okta, Keycloak and SCIM are self-hosted only; no SAML). The canonical copies live in the docs repo: `self-hosting/overview.mdx#licensing-and-images` and `self-hosting/configuration.mdx`. Edit all three sources together.
+
+- The full heartbeat contents, and every other outbound connection, live ONLY in the docs page `self-hosting/outbound-connections` (laminar.sh/docs/self-hosting/outbound-connections). Link to it rather than copying the list here; keep it in sync with lmnr's privacy notice.
+- The Okta SCIM guide (provisioning settings, `laminar:<env>:<workspace>:<role>` group naming, role mapping) lives in the docs page `self-hosting/okta-scim`; CONFIGURATION.md keeps only the `AUTH_OKTA_SCIM_TOKEN` value and a link.
+- "Keys are verified offline, so no connection to Laminar is needed for the license check" in CONFIGURATION.md is deliberately left as is pending a team decision (the stated policy says the license check needs a connection to Laminar Cloud, the code verifies offline). Don't copy it elsewhere or change it without that decision.
+- Air-gapped installs: the only allowed wording is "Air-gapped deployments supported on request." Don't document a procedure.
 
 ## Object storage (Quickwit + ClickHouse)
 
