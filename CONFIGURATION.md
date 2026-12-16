@@ -1464,6 +1464,8 @@ There are two super streams (spans and indexer), and retention is per partition,
 2 × partitions × maxLengthBytes
 ```
 
+The indexer stream exists only while Quickwit is enabled and `rabbitmq.streams.indexerEnabled` is `true`. The budget still reserves room for it, so you can enable Quickwit later without re-sizing.
+
 With replication, a single node can hold every partition. Size the total against **one** node's volume, not the sum across nodes.
 
 When `maxLengthBytes` is empty, the chart derives it from `rabbitmq.persistence.size`. Half the volume is split evenly across all partitions of both streams, and the other half is left for quorum queues and the `diskFreeLimit` floor:

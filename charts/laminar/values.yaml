@@ -1014,8 +1014,9 @@ rabbitmq:
     # app pods cannot bypass. The in-chart broker advertises per-pod DNS names,
     # so leave this false for it.
     loadBalancerMode: false
-    # Also move Quickwit indexing onto a stream. It only takes effect when
-    # Quickwit is enabled.
+    # Also move Quickwit indexing onto a stream. Rendered as false while
+    # Quickwit is disabled (quickwit.enabled or quickwit.s3.defaultIndexRootUri
+    # unset), so no pod reads from an indexer stream that nothing creates.
     indexerEnabled: true
 
     # ---- Topology: applied ONLY when the streams are first created ----

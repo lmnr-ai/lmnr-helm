@@ -456,8 +456,11 @@ external broker with different credentials.
   value: "$(RABBITMQ_DEFAULT_PASS)"
 - name: RABBITMQ_STREAM_LOAD_BALANCER_MODE
   value: {{ $s.loadBalancerMode | quote }}
+{{- /* Gated on the chart's Quickwit switch too: the app only checks
+QUICKWIT_ENABLED (default true), so with Quickwit off the consumer would
+still start an indexer reader on a stream no pod ever declares. */}}
 - name: RABBITMQ_STREAM_SPANS_INDEXER_ENABLED
-  value: {{ $s.indexerEnabled | quote }}
+  value: {{ if and $s.indexerEnabled (include "lmnr.quickwit.enabled" $root) }}"true"{{ else }}"false"{{ end }}
 - name: RABBITMQ_STREAM_PARTITIONS
   value: {{ $s.partitions | int | quote }}
 - name: RABBITMQ_STREAM_REPLICATION_FACTOR
