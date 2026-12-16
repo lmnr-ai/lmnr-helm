@@ -14,6 +14,12 @@ global:
   # lmnr-cli authentication. Per-service overrides: frontend.env.nextPublicUrl,
   # appServer.env.nextPublicUrl, appServerConsumer.env.nextPublicUrl.
   nextPublicUrl: "https://localhost:3000"
+  # Public URL of the app-server's MCP endpoint, e.g. "https://api.yourdomain.com/v1/mcp".
+  # Dispatched to app-server and frontend as MCP_RESOURCE_URL. Setting it turns on
+  # "Sign in with OAuth" for MCP clients (Claude Code, Cursor, ...): the frontend issues
+  # access tokens for this URL and the app-server accepts them. Empty keeps MCP on
+  # project API keys only. Must be exactly the URL users add to their MCP client.
+  mcpResourceUrl: ""
   # Namespace for all resources (default: default)
   # When installing the chart, you can specify a custom namespace with --namespace flag
   # If you want a dedicated namespace, use: helm install laminar . --namespace laminar --create-namespace
@@ -164,6 +170,9 @@ secrets:
     AUTH_OKTA_CLIENT_ID: ""
     AUTH_OKTA_CLIENT_SECRET: ""
     AUTH_OKTA_ISSUER: ""
+    # Bearer token Okta sends to <frontend URL>/api/auth/scim/v2. Setting it makes
+    # Okta SCIM manage users and workspace membership. See CONFIGURATION.md.
+    AUTH_OKTA_SCIM_TOKEN: ""
     ## keycloak
     AUTH_KEYCLOAK_ID: ""
     AUTH_KEYCLOAK_SECRET: ""
@@ -173,16 +182,27 @@ secrets:
     # Frontend secrets - Worker URLs
     DATASET_EXPORT_WORKER_URL: ""
     DATASET_EXPORT_SECRET_KEY: ""
+    # Frontend secrets - SQL access to Postgres entities
+    # Dedicated read-only Postgres role that ClickHouse uses to read evaluation,
+    # dataset and signal names and dashboards in SQL queries and custom dashboards.
+    # The frontend creates the role on boot; it must NOT be POSTGRES_USER or a
+    # privileged role. Leave empty to turn this off (those queries then fail with
+    # "pg entities are not available on this deployment").
+    CLICKHOUSE_POSTGRES_USER: ""
+    CLICKHOUSE_POSTGRES_PASSWORD: ""
     DATA_EXPORTER_URL: ""
     DATA_EXPORTER_SECRET_KEY: ""
-    # Frontend secrets - Slack (brokered OAuth for self-hosters).
-    # The instance uses Laminar Cloud's official Slack app via the broker, so
-    # no Slack app of your own is required. SLACK_BROKER_URL is Laminar Cloud's
-    # broker endpoint (https://laminar.sh); LMNR_LICENSE_KEY is your enterprise
-    # license key, which the broker uses to authenticate this instance. Set both
-    # to enable Slack; leave empty to disable.
-    SLACK_BROKER_URL: "https://laminar.sh"
+    # Enterprise license key (lmnr_lic_...). The images run enterprise features
+    # (Signals, clusters, alerts, Laminar Agent) for a 30-day trial, then need
+    # a key; the Slack integration needs one from the start. Leave empty to add the key in the UI instead
+    # (Settings -> License); a key set here takes precedence. The images are
+    # licensed under the Laminar Enterprise License (ELv2):
+    # https://laminar.sh/policies/ee-license. Keys: founders@lmnr.ai.
     LMNR_LICENSE_KEY: ""
+    # Slack (brokered OAuth for self-hosters). The instance uses Laminar
+    # Cloud's official Slack app via the broker, so no Slack app of your own is
+    # required. The broker authenticates this instance with its license key.
+    SLACK_BROKER_URL: "https://laminar.sh"
     # Quickwit secrets
     QUICKWIT_DATABASE_URL: "postgres://lmnr:lmnr123@laminar-postgres-service:5432/postgres"
 
@@ -297,6 +317,11 @@ frontend:
     # boot. Only takes effect for a non-"public" schema. Set to "false" if the
     # schema is pre-provisioned or the DB role lacks CREATE privileges.
     postgresCreateSchema: "true"
+    # Postgres host and port as the ClickHouse server reaches them, for SQL access
+    # to Postgres entities (see CLICKHOUSE_POSTGRES_USER in secrets.data).
+    # Change when using an external Postgres.
+    clickhousePostgresHost: "laminar-postgres-service"
+    clickhousePostgresPort: "5432"
   # First launch runs all migrations to prepare databases, which can take several minutes.
   # Larger initial delays are set to account for this.
   readinessProbe:

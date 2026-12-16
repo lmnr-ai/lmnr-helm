@@ -10,11 +10,15 @@ This guide covers advanced configuration options for the Laminar Helm chart.
 - [Container Images](#container-images)
 - [Secrets Management](#secrets-management)
 - [Postgres Schema](#postgres-schema)
+- [SQL Access to Postgres Entities](#sql-access-to-postgres-entities)
 - [Frontend URL (NEXT_PUBLIC_URL)](#frontend-url-next_public_url)
+- [MCP OAuth sign-in (MCP_RESOURCE_URL)](#mcp-oauth-sign-in-mcp_resource_url)
 - [Extra Environment Variables](#extra-environment-variables)
 - [Extra Volumes and Volume Mounts](#extra-volumes-and-volume-mounts)
 - [OAuth setup](#oauth-setup)
+- [Enterprise License](#enterprise-license)
 - [Slack Integration](#slack-integration)
+- [Usage Telemetry](#usage-telemetry)
 - [LLM Provider](#llm-provider)
 - [Ingress and DNS](#ingress-and-dns)
 - [Storage Configuration](#storage-configuration)
@@ -351,6 +355,43 @@ Notes:
 - `postgresCreateSchema` only has an effect for a non-`public` schema.
 - Changing the schema of an already-populated database does not move existing tables; set it before the first deploy.
 
+## SQL Access to Postgres Entities
+
+Some data that SQL queries and custom dashboards read lives in Postgres, not ClickHouse: evaluation, dataset and signal names, `evaluation_datapoints.group_id`, and dashboards. ClickHouse reads it live from Postgres through a dedicated read-only role. Without that role, those queries fail with:
+
+```
+pg entities are not available on this deployment: ClickHouse cannot read them from Postgres.
+```
+
+To enable it, set credentials for the role:
+
+```yaml
+secrets:
+  data:
+    CLICKHOUSE_POSTGRES_USER: "clickhouse_ro"
+    CLICKHOUSE_POSTGRES_PASSWORD: "<strong password>"   # e.g. openssl rand -hex 24
+```
+
+On boot, the frontend creates the role, grants it `SELECT` on only the columns it needs, and points ClickHouse at it. The host defaults to the bundled Postgres (`laminar-postgres-service`). With an external Postgres, set it to the host the **ClickHouse pod** reaches it at:
+
+```yaml
+frontend:
+  env:
+    clickhousePostgresHost: "mydb.abc123.us-east-1.rds.amazonaws.com"
+    clickhousePostgresPort: "5432"
+```
+
+The database and schema default to the ones the app already uses (`DATABASE_URL` and `global.postgresSchema`).
+
+Notes:
+
+- Use a dedicated role. The frontend refuses `POSTGRES_USER` (the app's own role) or any superuser / `CREATEROLE` / `BYPASSRLS` role, logs a warning, and leaves the feature off.
+- The app's Postgres role needs `CREATEROLE` to create the role. If it doesn't have it (common on managed Postgres with a restricted app user), have a DBA pre-create it with `CREATE ROLE clickhouse_ro LOGIN PASSWORD '...'`; the frontend then grants the permissions on boot.
+- ClickHouse must be able to reach Postgres over the network (security groups, NetworkPolicies).
+- The role gets a `statement_timeout` of 15s and a connection limit of 10, so user SQL cannot overload the primary.
+- Changing a value in `secrets.data` does not restart pods on its own. After `helm upgrade`, run `kubectl rollout restart deployment/laminar-frontend`. When it worked, the frontend logs show `✓ ClickHouse Postgres read-only role granted`.
+- With AWS Secrets Manager or Vault, store the two keys there and list them in `secretKeys` instead.
+
 ## Frontend URL (NEXT_PUBLIC_URL)
 
 `global.nextPublicUrl` sets the public URL of your Laminar frontend. It is dispatched to all three application pods (`app-server`, `app-server-consumer`, and `frontend`) as `NEXT_PUBLIC_URL`:
@@ -366,6 +407,20 @@ global:
 All three pods must agree on this value — set it only via `global.nextPublicUrl`. If you need to override it for one pod in an unusual setup, use the per-pod override (e.g. `frontend.env.nextPublicUrl`, `appServer.env.nextPublicUrl`), but this is rarely needed.
 
 > When serving under a sub-path, the URL must include the prefix: `"https://app.yourdomain.com/lmnr"`. See [Serving under a sub-path](#serving-under-a-sub-path-reverse-proxy).
+
+## MCP OAuth sign-in (MCP_RESOURCE_URL)
+
+Laminar's MCP server lives on the app-server at `/v1/mcp`. By default MCP clients connect with a project API key. Set `global.mcpResourceUrl` to also let users **sign in with OAuth** from clients such as Claude Code or Cursor, with no API key to copy:
+
+```yaml
+global:
+  mcpResourceUrl: "https://api.yourdomain.com/v1/mcp"
+```
+
+- It is dispatched as `MCP_RESOURCE_URL` to the `app-server` and the `frontend`. The frontend issues access tokens for this URL, and the app-server only accepts tokens issued for it, so both must get the same value. Set it only here.
+- Use the exact public URL users add to their MCP client: the app-server's ingress host plus `/v1/mcp`, with no trailing slash.
+- The app-server's nginx forwards `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/v1/mcp`, the discovery document MCP clients fetch to find the sign-in page. Your own proxies in front of the app-server must forward it too.
+- Leave it empty to keep MCP on project API keys only. The OAuth discovery routes then return 404.
 
 ## Extra Environment Variables
 
@@ -444,7 +499,7 @@ frontend:
 
 ## OAuth setup
 
-Laminar supports OAuth authentication with GitHub, Google, and Azure AD. Configure by adding provider credentials to your `laminar.yaml`.
+Laminar supports OAuth authentication with GitHub, Google, Azure AD, Okta and Keycloak, plus Okta SCIM provisioning for group-managed workspaces. Configure by adding provider credentials to your `laminar.yaml`.
 
 ### GitHub OAuth
 
@@ -488,15 +543,77 @@ secrets:
 
 ### Okta OIDC Auth
 
-Get your Okta **Client ID** and **Client Secret** as well as **OIDC issuer**. In `laminar.yaml`
+In the Okta Admin Console, create an app integration (**OIDC - OpenID Connect**, **Web Application**) with:
+
+- **Sign-in redirect URI**: `https://app.yourdomain.com/api/auth/callback/okta` (include the sub-path if you [serve Laminar under one](#serving-under-a-sub-path-reverse-proxy))
+- **Grant type**: Authorization Code
+
+Copy the **Client ID**, **Client Secret** and the **issuer** to your `laminar.yaml`. The issuer is your Okta org URL (`https://your-org.okta.com`) or a custom authorization server (`https://your-org.okta.com/oauth2/default`). Use the full `https://` URL.
 
 ```yaml
 secrets:
   data:
     AUTH_OKTA_CLIENT_ID: "your-okta-client-id"
     AUTH_OKTA_CLIENT_SECRET: "your-okta-client-secret"
-    AUTH_OKTA_ISSUER: "https://your-okta-domain.com/oauth2/default"
+    AUTH_OKTA_ISSUER: "https://your-org.okta.com/oauth2/default"
 ```
+
+Without SCIM (below), any user Okta authenticates can sign in. An existing Laminar user with the same email is linked to their Okta login. New users go through the normal onboarding and are added to workspaces by invitation.
+
+### Okta SCIM provisioning (group-managed workspaces)
+
+With SCIM, Okta controls who can sign in and which workspaces they belong to. Setting `AUTH_OKTA_SCIM_TOKEN` turns it on for the whole deployment:
+
+- Only users that Okta has provisioned through SCIM, and that are still active, can sign in with Okta. Unassigning or deactivating a user in Okta removes their workspace memberships and sessions.
+- Okta groups decide workspace membership and role (see the naming below). A workspace that a group names but that doesn't exist yet is created with a `default` project when its first member is provisioned.
+- Membership is read-only in Laminar: invitations, role changes, removing members, ownership transfer, and creating, renaming or deleting workspaces are disabled. Groups never grant `owner`, so SCIM-managed workspaces have no owner.
+- A signed-in user whose groups grant no workspace sees a "no workspace access" page instead of onboarding.
+
+SCIM is configured on top of the OIDC setup above and needs a frontend image that includes Okta SCIM support ([lmnr-ai/lmnr#2656](https://github.com/lmnr-ai/lmnr/pull/2656)).
+
+**1. Generate a bearer token** and add it to `laminar.yaml`. Okta sends it on every SCIM request; it must not contain whitespace.
+
+```bash
+openssl rand -hex 32
+```
+
+```yaml
+secrets:
+  data:
+    AUTH_OKTA_SCIM_TOKEN: "your-generated-token"
+```
+
+**2. Add SCIM provisioning in Okta.** Either enable SCIM on your OIDC app integration, or add a separate app from the Okta catalog (e.g. **SCIM 2.0 Test App (OAuth Bearer Token)**) next to the OIDC app. Under **Provisioning → Integration**:
+
+| Setting | Value |
+| --- | --- |
+| SCIM connector base URL | `https://app.yourdomain.com/api/auth/scim/v2` (include the sub-path, if any) |
+| Unique identifier field for users | `userName` |
+| Supported provisioning actions | Push New Users, Push Profile Updates, Push Groups |
+| Authentication mode | HTTP Header (Bearer), with the token from step 1 |
+
+The SCIM base URL must be reachable from Okta over HTTPS. Keep the default `externalId` mapping (the Okta user ID). Laminar uses it to match SCIM users to their OIDC sign-ins.
+
+Then, under **Provisioning → To App**, enable **Create Users**, **Update User Attributes** and **Deactivate Users**.
+
+**3. Name your groups** with this pattern:
+
+```
+laminar:<env>:<workspace_name>:<role>
+```
+
+- `<env>` is any non-empty label for the deployment, e.g. `prod` or `staging`. Laminar does not check it, so push only this deployment's groups (e.g. a Push Groups rule matching `laminar:prod:`), otherwise staging groups would grant access to production.
+- `<workspace_name>` is matched case-insensitively against workspace names. It must not contain `:`.
+- `<role>` is `member` or `admin`. If a user is in several groups for the same workspace, the highest role wins.
+- Groups that don't match the pattern, including `:owner` groups, are ignored.
+
+Example: `laminar:prod:acme:admin` makes members admins of the `acme` workspace.
+
+**4. Assign, then push.** In the SCIM app, assign the users or groups under **Assignments** first so Okta creates the users in Laminar, then push the `laminar:*` groups under **Push Groups**. Okta rejects a pushed group whose members it hasn't provisioned yet ("One or more Group members are invalid").
+
+Users who are not assigned to the SCIM app get "Your Okta account doesn't have access to Laminar" on sign-in.
+
+> **Note:** Renaming a workspace in Okta is not supported: a group with a new name creates a new workspace on the next push. Workspaces created by SCIM are not deleted when their groups are removed.
 
 ### Keycloak OIDC Auth
 
@@ -561,6 +678,7 @@ secrets:
     AUTH_OKTA_CLIENT_ID: "your-okta-client-id"
     AUTH_OKTA_CLIENT_SECRET: "your-okta-client-secret"
     AUTH_OKTA_ISSUER: "https://your-okta-domain.com/oauth2/default"
+    # AUTH_OKTA_SCIM_TOKEN: "your-scim-token" # optional, see Okta SCIM provisioning
     AUTH_KEYCLOAK_ID: "your-keycloak-id"
     AUTH_KEYCLOAK_SECRET: "your-keycloak-secret"
     AUTH_KEYCLOAK_ISSUER: "https://your-keycloak-domain.com/realms/My_Realm"
@@ -581,6 +699,41 @@ helm upgrade -i laminar . -f laminar.yaml
 
 **Note:** Ensure callback/redirect URLs match your `nextauthUrl` exactly. Omit provider credentials to disable that provider
 
+## Enterprise License
+
+The chart deploys Laminar's Enterprise Edition images, licensed under the
+[Laminar Enterprise License (Elastic License 2.0)](https://laminar.sh/policies/ee-license).
+Enterprise features (Signals, signal event clusters, alerts, and Laminar Agent)
+run for a **30-day trial**, counted from the first time
+the frontend runs its database migrations on an install that has this release
+(an upgrade starts the trial too). When the trial ends they pause until a
+license key is added; tracing, search, dashboards, evaluations, and every other
+open-source feature keep working, and no data is deleted. Pending Signal
+backfills resume once a key is added. The [Slack integration](#slack-integration)
+needs a license key from the start, trial or not.
+
+Add the key in one of two places:
+
+- **In the UI:** **Settings → License** in any workspace. Only workspace owners
+  can add or replace the key, and it applies to the whole instance.
+- **In `laminar.yaml`:** takes precedence over a key saved in the UI, and hides
+  the UI form.
+
+```yaml
+secrets:
+  data:
+    LMNR_LICENSE_KEY: "lmnr_lic_..."
+```
+
+`LMNR_LICENSE_KEY` can also come from AWS Secrets Manager, Vault, or
+`extraEnv` like any other secret (see [Secrets Management](#secrets-management));
+both the frontend and the app-server read it.
+
+Keys are verified offline, so no connection to Laminar is needed for the license
+check. A key carries its expiry date; Settings → License and a banner on every
+project page show the trial countdown and upcoming expiry. To get a key, renew,
+or extend a trial, contact **founders@lmnr.ai**.
+
 ## Slack Integration
 
 Laminar can post notifications and signal alerts to Slack. Self-hosters connect
@@ -600,10 +753,10 @@ secrets:
 ```
 
 `SLACK_BROKER_URL` is Laminar Cloud's frontend origin (`https://laminar.sh`) and
-defaults to that value, so you normally only set `LMNR_LICENSE_KEY`. The license
-key is the same key used to gate other paid features — to obtain one, contact
-**founders@lmnr.ai**. When the license key is set, the "Connect Slack" button in
-workspace settings uses the brokered flow.
+defaults to that value, so you normally only set the license key. It is the same
+key described in [Enterprise License](#enterprise-license), and a key saved in
+Settings → License works too. When a valid, unexpired key is present, the
+"Connect Slack" button in workspace settings uses the brokered flow.
 
 ### Token encryption key
 
@@ -615,6 +768,30 @@ normally set this: when left empty, the chart defaults it to your
 encrypted under a separate key. If `AEAD_SECRET_KEY` (or `SLACK_ENCRYPTION_KEY`)
 comes from AWS Secrets Manager or Vault, the auto-default is skipped — provide
 `SLACK_ENCRYPTION_KEY` through the same external store.
+
+## Usage Telemetry
+
+The frontend sends Laminar a usage heartbeat every 6 hours, once
+per deployment however many replicas run. It contains:
+
+- a random deployment ID, generated on first boot;
+- the Laminar version and `ENVIRONMENT`;
+- row counts per table and which optional features are enabled;
+- the license status (trial, active, or expired) with the trial start and
+  install dates;
+- up to 20 domains of the instance's user email addresses (for example
+  `example.com`, never full addresses).
+
+It never contains trace content or other customer data, and no IP address is
+stored. To opt out, set `LAMINAR_TELEMETRY_DISABLED` on the frontend through
+`extraEnv`:
+
+```yaml
+frontend:
+  extraEnv:
+    - name: LAMINAR_TELEMETRY_DISABLED
+      value: "true"
+```
 
 ## LLM Provider
 
