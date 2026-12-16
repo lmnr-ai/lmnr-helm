@@ -690,12 +690,13 @@ or extend a trial, contact **founders@lmnr.ai**.
 
 ## Slack Integration
 
-Laminar can post notifications and signal alerts to Slack. Self-hosters connect
+Laminar can post signal alerts and reports to Slack. Self-hosters connect
 Slack through Laminar Cloud's **broker**: your instance uses Laminar Cloud's
 official Slack app — you do not register a Slack app of your own. Laminar Cloud
 runs both legs of the OAuth flow on your behalf; the bot token is returned to
 your instance server-to-server and is encrypted at rest. Your instance
 authenticates to the broker with an **enterprise license key** issued by Laminar.
+The Laminar Agent in Slack isn't available on self-hosted deployments.
 
 Set the broker URL and your license key in `laminar.yaml`:
 
