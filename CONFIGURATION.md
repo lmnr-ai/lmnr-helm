@@ -19,6 +19,7 @@ This guide covers advanced configuration options for the Laminar Helm chart.
 - [Enterprise License](#enterprise-license)
 - [Slack Integration](#slack-integration)
 - [Usage Telemetry](#usage-telemetry)
+- [Outbound Connections](#outbound-connections)
 - [LLM Provider](#llm-provider)
 - [Ingress and DNS](#ingress-and-dns)
 - [Storage Configuration](#storage-configuration)
@@ -64,7 +65,7 @@ images:
     tag: "latest"
 ```
 
-`ghcr.io/lmnr-ai/*-ee` images are public — `helm install` pulls them on its own and most users never need to think about this section.
+`ghcr.io/lmnr-ai/*-ee` images are public — `helm install` pulls them on its own and most users never need to think about this section. They are the Enterprise Edition images, licensed under the [Laminar Enterprise License (Elastic License 2.0)](https://laminar.sh/policies/ee-license); see [Enterprise License](#enterprise-license).
 
 ### Pinning a specific tag
 
@@ -91,7 +92,7 @@ images:
 
 ### Pulling images manually
 
-If your nodes have no outbound internet access, or you want to mirror images into your own registry, pull them ahead of time:
+To mirror images into your own registry, pull them ahead of time. Air-gapped deployments supported on request: contact **founders@lmnr.ai**.
 
 ```bash
 docker pull ghcr.io/lmnr-ai/frontend-ee:latest
@@ -498,7 +499,9 @@ frontend:
 
 ## OAuth setup
 
-Laminar supports OAuth authentication with GitHub, Google, Azure AD, Okta and Keycloak, plus Okta SCIM provisioning for group-managed workspaces. Configure by adding provider credentials to your `laminar.yaml`.
+Self-hosted Laminar supports sign-in with GitHub, Google, Microsoft (Entra ID), Okta, and Keycloak (OIDC), and Okta SCIM provisioning. Laminar Cloud supports sign-in with GitHub, Google, and Microsoft (Entra ID). SAML isn't supported.
+
+Configure sign-in by adding provider credentials to your `laminar.yaml`.
 
 ### GitHub OAuth
 
@@ -526,7 +529,7 @@ secrets:
     AUTH_GOOGLE_SECRET: "your-google-client-secret"
 ```
 
-### Azure AD OAuth
+### Microsoft (Entra ID) OAuth
 
 Create an App Registration at https://portal.azure.com with redirect URI: `https://app.yourdomain.com/api/auth/callback/azure-ad`
 
@@ -561,20 +564,7 @@ Without SCIM (below), any user Okta authenticates can sign in. An existing Lamin
 
 ### Okta SCIM provisioning (group-managed workspaces)
 
-With SCIM, Okta controls who can sign in and which workspaces they belong to. Setting `AUTH_OKTA_SCIM_TOKEN` turns it on for the whole deployment:
-
-- Only users that Okta has provisioned through SCIM, and that are still active, can sign in with Okta. Unassigning or deactivating a user in Okta removes their workspace memberships and sessions.
-- Okta groups decide workspace membership and role (see the naming below). A workspace that a group names but that doesn't exist yet is created with a `default` project when its first member is provisioned.
-- Membership is read-only in Laminar: invitations, role changes, removing members, ownership transfer, and creating, renaming or deleting workspaces are disabled. Groups never grant `owner`, so SCIM-managed workspaces have no owner.
-- A signed-in user whose groups grant no workspace sees a "no workspace access" page instead of onboarding.
-
-SCIM is configured on top of the OIDC setup above and needs a frontend image that includes Okta SCIM support ([lmnr-ai/lmnr#2656](https://github.com/lmnr-ai/lmnr/pull/2656)).
-
-**1. Generate a bearer token** and add it to `laminar.yaml`. Okta sends it on every SCIM request; it must not contain whitespace.
-
-```bash
-openssl rand -hex 32
-```
+With SCIM, Okta controls who can sign in and which workspaces they belong to, based on their Okta groups. SCIM maps groups to the `member` and `admin` workspace roles only, not `owner`, so SCIM-managed workspaces have no owner. SCIM is configured on top of the Okta OIDC setup above. Setting `AUTH_OKTA_SCIM_TOKEN` (a bearer token Okta sends on every SCIM request, for example from `openssl rand -hex 32`) turns it on for the whole deployment:
 
 ```yaml
 secrets:
@@ -582,37 +572,7 @@ secrets:
     AUTH_OKTA_SCIM_TOKEN: "your-generated-token"
 ```
 
-**2. Add SCIM provisioning in Okta.** Either enable SCIM on your OIDC app integration, or add a separate app from the Okta catalog (e.g. **SCIM 2.0 Test App (OAuth Bearer Token)**) next to the OIDC app. Under **Provisioning → Integration**:
-
-| Setting | Value |
-| --- | --- |
-| SCIM connector base URL | `https://app.yourdomain.com/api/auth/scim/v2` (include the sub-path, if any) |
-| Unique identifier field for users | `userName` |
-| Supported provisioning actions | Push New Users, Push Profile Updates, Push Groups |
-| Authentication mode | HTTP Header (Bearer), with the token from step 1 |
-
-The SCIM base URL must be reachable from Okta over HTTPS. Keep the default `externalId` mapping (the Okta user ID). Laminar uses it to match SCIM users to their OIDC sign-ins.
-
-Then, under **Provisioning → To App**, enable **Create Users**, **Update User Attributes** and **Deactivate Users**.
-
-**3. Name your groups** with this pattern:
-
-```
-laminar:<env>:<workspace_name>:<role>
-```
-
-- `<env>` is any non-empty label for the deployment, e.g. `prod` or `staging`. Laminar does not check it, so push only this deployment's groups (e.g. a Push Groups rule matching `laminar:prod:`), otherwise staging groups would grant access to production.
-- `<workspace_name>` is matched case-insensitively against workspace names. It must not contain `:`.
-- `<role>` is `member` or `admin`. If a user is in several groups for the same workspace, the highest role wins.
-- Groups that don't match the pattern, including `:owner` groups, are ignored.
-
-Example: `laminar:prod:acme:admin` makes members admins of the `acme` workspace.
-
-**4. Assign, then push.** In the SCIM app, assign the users or groups under **Assignments** first so Okta creates the users in Laminar, then push the `laminar:*` groups under **Push Groups**. Okta rejects a pushed group whose members it hasn't provisioned yet ("One or more Group members are invalid").
-
-Users who are not assigned to the SCIM app get "Your Okta account doesn't have access to Laminar" on sign-in.
-
-> **Note:** Renaming a workspace in Okta is not supported: a group with a new name creates a new workspace on the next push. Workspaces created by SCIM are not deleted when their groups are removed.
+See [Okta SSO and SCIM](https://laminar.sh/docs/self-hosting/okta-scim) for the Okta provisioning settings, the `laminar:<env>:<workspace_name>:<role>` group naming, and how groups map to workspace roles.
 
 ### Keycloak OIDC Auth
 
@@ -700,16 +660,11 @@ helm upgrade -i laminar . -f laminar.yaml
 
 ## Enterprise License
 
-The chart deploys Laminar's Enterprise Edition images, licensed under the
-[Laminar Enterprise License (Elastic License 2.0)](https://laminar.sh/policies/ee-license).
-Enterprise features (Signals, signal event clusters, alerts, and Laminar Agent)
-run for a **30-day trial**, counted from the first time
-the frontend runs its database migrations on an install that has this release
-(an upgrade starts the trial too). When the trial ends they pause until a
-license key is added; tracing, search, dashboards, evaluations, and every other
-open-source feature keep working, and no data is deleted. Pending Signal
-backfills resume once a key is added. The [Slack integration](#slack-integration)
-needs a license key from the start, trial or not.
+Docker Compose runs the open-source images (`frontend` and `app-server` on `ghcr.io/lmnr-ai`), which are licensed under Apache 2.0 and don't include the enterprise features. The Helm chart deploys the Enterprise Edition images (`frontend-ee`, `app-server-ee`, `frontend-ee-basepath`, and `pii-redactor-ee` on `ghcr.io/lmnr-ai`) by default. They are licensed under the [Laminar Enterprise License (Elastic License 2.0)](https://laminar.sh/policies/ee-license).
+
+The enterprise features are Signals, signal event clusters, alerts, the Slack integration, and the Laminar Agent (chat with trace, the agent on the CLI, and the `ask_agent` and `get_trace_context` MCP tools). On the Enterprise Edition images, they run for a 30-day trial. The trial starts the first time you install, or upgrade to, a release that includes licensing. After the trial, they need a license key. The Slack integration needs a license key from the start. Tracing, search, dashboards, evaluations, and the other open-source features keep working without a key, and no data is deleted.
+
+Pending Signal backfills resume once a key is added.
 
 Add the key in one of two places:
 
@@ -735,12 +690,13 @@ or extend a trial, contact **founders@lmnr.ai**.
 
 ## Slack Integration
 
-Laminar can post notifications and signal alerts to Slack. Self-hosters connect
+Laminar can post signal alerts and reports to Slack. Self-hosters connect
 Slack through Laminar Cloud's **broker**: your instance uses Laminar Cloud's
 official Slack app — you do not register a Slack app of your own. Laminar Cloud
 runs both legs of the OAuth flow on your behalf; the bot token is returned to
 your instance server-to-server and is encrypted at rest. Your instance
 authenticates to the broker with an **enterprise license key** issued by Laminar.
+The Laminar Agent in Slack isn't available on self-hosted deployments.
 
 Set the broker URL and your license key in `laminar.yaml`:
 
@@ -770,20 +726,7 @@ comes from AWS Secrets Manager or Vault, the auto-default is skipped — provide
 
 ## Usage Telemetry
 
-The frontend sends Laminar a usage heartbeat every 6 hours, once
-per deployment however many replicas run. It contains:
-
-- a random deployment ID, generated on first boot;
-- the Laminar version and `ENVIRONMENT`;
-- row counts per table and which optional features are enabled;
-- the license status (trial, active, or expired) with the trial start and
-  install dates;
-- up to 20 domains of the instance's user email addresses (for example
-  `example.com`, never full addresses).
-
-It never contains trace content or other customer data, and no IP address is
-stored. To opt out, set `LAMINAR_TELEMETRY_DISABLED` on the frontend through
-`extraEnv`:
+Self-hosted Laminar sends a usage heartbeat to Laminar every 6 hours. It contains row counts, which features are on, the license status, and up to 20 email domains of the instance's users (for example `example.com`, not full addresses). It contains no trace content, and no IP address is stored. To turn it off, set `LAMINAR_TELEMETRY_DISABLED=true` on the frontend through `extraEnv`:
 
 ```yaml
 frontend:
@@ -792,10 +735,17 @@ frontend:
       value: "true"
 ```
 
+[Outbound connections](https://laminar.sh/docs/self-hosting/outbound-connections#usage-heartbeat) lists everything the heartbeat sends.
+
+## Outbound Connections
+
+For every connection a self-hosted deployment makes outside your infrastructure, what it is for, and how to turn it off, see [Outbound connections](https://laminar.sh/docs/self-hosting/outbound-connections). Air-gapped deployments supported on request.
+
 ## LLM Provider
 
-All AI features (chat-with-trace, SQL-with-AI, signals) share one unified set
-of environment variables:
+Chat-with-trace and SQL-with-AI share one unified set of environment variables.
+Signals use the LLM profiles you add in the app instead (each Signal picks a
+profile), so they don't need `LLM_API_KEY`. The variables are:
 
 - `LLM_PROVIDER` — one of `gemini` (default), `openai`, `bedrock`. Set via
   `frontend.env.llmProvider`, `appServer.env.llmProvider`, and
@@ -813,9 +763,10 @@ of environment variables:
 - `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_REGION` — used by
   `bedrock` instead of `LLM_API_KEY`. Set via `secrets.data`.
 
-`signalsEnabled` and `agentChatEnabled` on the frontend default to `"true"`;
-AI features in the frontend are active as soon as `LLM_API_KEY` (or AWS
-credentials for Bedrock) is populated.
+`signalsEnabled` and `agentChatEnabled` on the frontend default to `"true"`.
+Chat-with-trace and SQL-with-AI are active as soon as `LLM_API_KEY` (or AWS
+credentials for Bedrock) is populated. Signals created before LLM profiles
+existed keep using these variables until you point them at a profile.
 
 ### Gemini (default)
 

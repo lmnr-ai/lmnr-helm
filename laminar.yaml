@@ -100,7 +100,8 @@ quickwit:
 
 appServerConsumer:
   env:
-    # LLM provider for Signals feature.
+    # LLM provider for server-side AI features. Signals use the LLM profiles
+    # added in the app; only Signals created before profiles existed fall back to it.
     # One of: "openai" | "gemini" | "bedrock".
     llmProvider: "gemini"
     # Optional base URL override. Used with llmProvider: openai for OpenAI-compatible gateways
