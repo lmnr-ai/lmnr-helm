@@ -1435,13 +1435,13 @@ If you set `maxLengthBytes` explicitly, rendering fails when the total exceeds `
 
 The stream readers live in `app-server-consumer`, and their buffers scale with its memory limit. Two settings bound them:
 
-- **`rabbitmq.streams.reader.channelMaxBytes`**: the byte budget for records each reader has received but not yet written. When the budget is spent, the reader stops pulling, and the backlog stays on broker disk. There are two readers, and a decoded record takes about 2× its wire size, so streams use up to roughly **4 × channelMaxBytes**. When empty, the chart derives it from `appServerConsumer.resources.limits.memory`:
+- **`rabbitmq.streams.reader.channelMaxBytes`**: the byte budget for records each reader has received but not yet written. When the budget is spent, the reader stops pulling, and the backlog stays on broker disk. The budget counts each record's decompressed JSON size, and the parsed spans take roughly 2× that in memory. There are two readers (spans and indexer), so streams use up to roughly 2 × 2 = **4 × channelMaxBytes**. When empty, the chart derives it from `appServerConsumer.resources.limits.memory`:
 
   ```
   channelMaxBytes = clamp(limits.memory / 32, 16Mi, 128Mi)
   ```
 
-  This keeps the readers at about 1/8 of the pod's limit.
+  This keeps the readers at about 4 × limit / 32 = 1/8 of the pod's limit.
 
   | consumer `limits.memory` | derived `channelMaxBytes` |
   |---|---|

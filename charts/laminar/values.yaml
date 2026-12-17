@@ -1062,12 +1062,13 @@ rabbitmq:
       spansIndexerBatchers: 4
       # Per-reader memory budget in bytes: records received but not yet flushed.
       # When it is spent, the reader stops pulling and the backlog stays on
-      # broker disk. There are two readers (spans + indexer), and decoded
-      # records take roughly 2× their wire size, so streams can use about
-      # 4 × channelMaxBytes of consumer memory.
+      # broker disk. The budget counts each record's decompressed JSON size,
+      # and the parsed spans take roughly 2× that in memory. With two readers
+      # (spans + indexer), streams can use about
+      # 2 readers × 2 × channelMaxBytes = 4 × channelMaxBytes of consumer memory.
       # Empty = derived from appServerConsumer.resources.limits.memory:
-      # limit / 32, clamped to [16Mi, 128Mi], which keeps streams at ~1/8 of the
-      # pod (4Gi limit → 128Mi, 2Gi → 64Mi).
+      # limit / 32, clamped to [16Mi, 128Mi]. That keeps the readers at about
+      # 4 × limit / 32 = 1/8 of the pod (4Gi limit → 128Mi, 2Gi → 64Mi).
       channelMaxBytes: ""
       # The stream client's own delivery buffers sit in front of the budget
       # above and are capped by RECORD COUNT: one per owned partition plus one
