@@ -308,7 +308,8 @@ frontend:
     nextPublicUrl: ""
     redisUrl: "redis://laminar-redis-service:6379"
     quickwitSearchUrl: "http://laminar-quickwit-searcher:7280"
-    # LLM provider for AI features (chat-with-trace, SQL-with-AI, signals).
+    # LLM provider for chat-with-trace and SQL-with-AI. Signals use the LLM
+    # profiles added in the app instead.
     # One of: "openai" | "gemini" | "bedrock". openai and gemini read
     # LLM_API_KEY (and optional LLM_BASE_URL); bedrock reads AWS_ACCESS_KEY_ID /
     # AWS_SECRET_ACCESS_KEY / AWS_REGION from secrets.
@@ -468,8 +469,9 @@ appServer:
     redisUrl: "redis://laminar-redis-service:6379"
     # Override global.nextPublicUrl for the app-server pod only. Leave empty to use global.nextPublicUrl.
     nextPublicUrl: ""
-    # LLM provider (one of "openai" | "gemini" | "bedrock"). Required when the
-    # signals feature is enabled. openai/gemini read LLM_API_KEY; bedrock reads
+    # LLM provider (one of "openai" | "gemini" | "bedrock") for server-side AI
+    # features. Signals use the LLM profiles added in the app; only Signals created
+    # before profiles existed fall back to it. openai/gemini read LLM_API_KEY; bedrock reads
     # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_REGION from secrets.
     llmProvider: "gemini"
     # Optional base URL override (OpenAI-compatible gateways or custom Gemini endpoints).
@@ -558,7 +560,9 @@ appServerConsumer:
     signalsBackfillQueuePrefetchCount: "1"
     rabbitmqMaxChannelPoolSize: "128"
     rabbitmqAutoReconnect: "true"
-    # LLM provider for signals (one of "openai" | "gemini" | "bedrock").
+    # LLM provider for server-side AI features (one of "openai" | "gemini" | "bedrock").
+    # Signals use the LLM profiles added in the app; only Signals created before
+    # profiles existed fall back to it.
     # openai/gemini read LLM_API_KEY; bedrock reads AWS_* creds from secrets.
     llmProvider: "gemini"
     # Optional base URL override (OpenAI-compatible gateways or custom Gemini endpoints).
@@ -1005,6 +1009,91 @@ rabbitmq:
     # container, but that disappears on SIGKILL — keep console logging
     # on so `kubectl logs` shows the failure.
     logLevel: "info"
+  # RabbitMQ Streams transport for span ingest (opt-in). See
+  # CONFIGURATION.md "RabbitMQ Streams" before enabling.
+  #
+  # Off (default): span ingest and Quickwit indexing ride quorum queues.
+  # On: those two high-volume paths move to RabbitMQ super streams, which
+  # buffer a burst on broker DISK rather than broker memory. That stops a
+  # large burst from tripping the memory watermark, which blocks every
+  # publisher. Everything else stays on queues, and if the stream endpoint
+  # is unreachable at boot, the app-server falls back to queues.
+  #
+  # One block drives both app-server (producer) and app-server-consumer, so
+  # the two roles always agree on whether a stream exists and has a reader.
+  streams:
+    enabled: false
+    # Stream-protocol port (separate from AMQP 5672).
+    port: 5552
+    # Bootstrap host. Empty = the in-chart RabbitMQ service. Set this when
+    # rabbitmq.enabled is false and you bring your own broker (it must have
+    # the rabbitmq_stream plugin enabled).
+    host: ""
+    # Set to true only when the broker sits behind a load balancer that the
+    # app pods cannot bypass. The in-chart broker advertises per-pod DNS names,
+    # so leave this false for it.
+    loadBalancerMode: false
+    # Also move Quickwit indexing onto a stream. Rendered as false while
+    # Quickwit is disabled (quickwit.enabled or quickwit.s3.defaultIndexRootUri
+    # unset), so no pod reads from an indexer stream that nothing creates.
+    indexerEnabled: true
+
+    # ---- Topology: applied ONLY when the streams are first created ----
+    # The broker ignores these values for streams that already exist, so
+    # changing them later has no effect on retention. Partition count can
+    # never change in place: it would re-route in-flight traces.
+    #
+    # Number of partitions per super stream. Keep it at least as large as the
+    # most app-server-consumer replicas you will ever run (extra pods sit
+    # idle), and size it before first enabling streams. The default is set
+    # high because it can't be raised later, and it matches Laminar Cloud.
+    partitions: 32
+    # Replicas per partition. Empty = min(2, rabbitmq.replicaCount), or 2
+    # for an external broker. Scaling RabbitMQ later does not add replicas
+    # to existing streams.
+    replicationFactor: ""
+    # Retention cap PER PARTITION, in bytes. There are two super streams
+    # (spans + indexer), so stream disk use is 2 × partitions × maxLengthBytes,
+    # and with replicas a single node can hold every partition.
+    # Empty = derived from rabbitmq.persistence.size: half the volume is
+    # split across all partitions of both streams (100Gi / (2 × 32) →
+    # ~800 MiB each), and the other half is left for quorum queues and the
+    # disk_free_limit floor. An explicit value must fit within
+    # persistence.size minus config.diskFreeLimit, or rendering fails.
+    # Required when rabbitmq.enabled or rabbitmq.persistence.enabled is false.
+    maxLengthBytes: ""
+    # Retention by age (12h). Records older than this are dropped even if
+    # never consumed.
+    maxAgeSecs: 43200
+    # Retention drops whole closed segments, so small segments keep expiry
+    # fine-grained relative to maxLengthBytes.
+    maxSegmentSizeBytes: 26214400
+
+    # ---- Stream readers (app-server-consumer only) ----
+    reader:
+      # Batcher tasks per reader. Partitions are pinned to batchers by
+      # partition_index % batchers.
+      spansBatchers: 4
+      spansIndexerBatchers: 4
+      # Per-reader memory budget in bytes: records received but not yet flushed.
+      # When it is spent, the reader stops pulling and the backlog stays on
+      # broker disk. The budget counts each record's decompressed JSON size,
+      # and the parsed spans take roughly 2× that in memory. With two readers
+      # (spans + indexer), streams can use about
+      # 2 readers × 2 × channelMaxBytes = 4 × channelMaxBytes of consumer memory.
+      # Empty = derived from appServerConsumer.resources.limits.memory:
+      # limit / 32, clamped to [16Mi, 128Mi]. That keeps the readers at about
+      # 4 × limit / 32 = 1/8 of the pod (4Gi limit → 128Mi, 2Gi → 64Mi).
+      channelMaxBytes: ""
+      # The stream client's own delivery buffers sit in front of the budget
+      # above and are capped by RECORD COUNT: one per owned partition plus one
+      # per super stream. Worst case is 2 × (partitions + 1) × this many
+      # records, and each record is a whole span export batch. The client's
+      # built-in default (10000) can OOM the consumer under a backlog. 8 keeps
+      # a single consumer that owns all 32 default partitions at ~530 records.
+      # Consumer replicas split the partitions, so with more replicas you can
+      # raise this (Laminar Cloud runs 16 with two replicas).
+      clientChannelCapacity: 8
 
 # Storage configuration
 storage:

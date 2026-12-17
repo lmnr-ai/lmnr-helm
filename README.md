@@ -157,7 +157,7 @@ storage:
 
 For production deployments, additionally configure:
 
-1. **OAuth Configuration** for logging in to the UI platform. GitHub, Google, Azure AD, Okta and Keycloak are supported, and Okta SCIM can manage users and workspace membership. See [OAuth setup](./CONFIGURATION.md#oauth-setup).
+1. **Sign-in providers** for logging in to the UI platform. Self-hosted Laminar supports sign-in with GitHub, Google, Microsoft (Entra ID), Okta, and Keycloak (OIDC), and Okta SCIM provisioning. See [OAuth setup](./CONFIGURATION.md#oauth-setup) and [Okta SSO and SCIM](https://laminar.sh/docs/self-hosting/okta-scim).
 2. **Secure passwords** for PostgreSQL, ClickHouse, and RabbitMQ (in secrets.data)
 3. **External secret management** (AWS Secrets Manager, HashiCorp Vault, or `extraEnv` with `secretKeyRef` for pre-existing K8s Secrets)
 4. **HTTPS / TLS** — via cert-manager (automatic Let's Encrypt), AWS ACM, or a pre-existing certificate imported as a Kubernetes secret
@@ -168,18 +168,11 @@ See [CONFIGURATION.md](./CONFIGURATION.md) for complete configuration reference.
 
 ### Images and licensing
 
-This chart deploys Laminar's Enterprise Edition images
-(`app-server-ee`, `frontend-ee`, `frontend-ee-basepath`, `pii-redactor-ee` on
-`ghcr.io/lmnr-ai`), which are licensed under the
-[Laminar Enterprise License (Elastic License 2.0)](https://laminar.sh/policies/ee-license).
-Everything that is also in the open-source [lmnr](https://github.com/lmnr-ai/lmnr)
-repository stays free to use.
+Docker Compose runs the open-source images (`frontend` and `app-server` on `ghcr.io/lmnr-ai`), which are licensed under Apache 2.0 and don't include the enterprise features. The Helm chart deploys the Enterprise Edition images (`frontend-ee`, `app-server-ee`, `frontend-ee-basepath`, and `pii-redactor-ee` on `ghcr.io/lmnr-ai`) by default. They are licensed under the [Laminar Enterprise License (Elastic License 2.0)](https://laminar.sh/policies/ee-license).
 
-Enterprise features (Signals, signal event clusters, alerts, and Laminar Agent)
-run for a **30-day trial** from the first install, then need a license key. The
-Slack integration needs a key from the start. Tracing and all other open-source features keep working
-without one. Add the key in the UI (**Settings → License**, workspace owners),
-or set it in `secrets.data`, which takes precedence:
+The enterprise features are Signals, signal event clusters, alerts, the Slack integration, and the Laminar Agent (chat with trace, the agent on the CLI, and the `ask_agent` and `get_trace_context` MCP tools). On the Enterprise Edition images, they run for a 30-day trial. The trial starts the first time you install, or upgrade to, a release that includes licensing. After the trial, they need a license key. The Slack integration needs a license key from the start. Tracing, search, dashboards, evaluations, and the other open-source features keep working without a key, and no data is deleted.
+
+To get a license key or a longer trial, contact **founders@lmnr.ai**. Add the key in the UI (**Settings → License**, workspace owners), or set it in `secrets.data`, which takes precedence:
 
 ```yaml
 secrets:
@@ -187,15 +180,13 @@ secrets:
     LMNR_LICENSE_KEY: "lmnr_lic_..."
 ```
 
-The same key enables the official Laminar Slack app. To get a license key or a
-longer trial, contact **founders@lmnr.ai**. See
-[Enterprise License](./CONFIGURATION.md#enterprise-license) for details.
+See [Enterprise License](./CONFIGURATION.md#enterprise-license) for details.
 
-### Usage telemetry
+### Outbound connections and usage telemetry
 
-The frontend sends Laminar a small usage heartbeat every 6 hours, with no trace
-content and no IP address. See [Usage Telemetry](./CONFIGURATION.md#usage-telemetry)
-for what it contains.
+Self-hosted Laminar sends a usage heartbeat to Laminar every 6 hours. It contains row counts, which features are on, the license status, and up to 20 email domains of the instance's users (for example `example.com`, not full addresses). It contains no trace content, and no IP address is stored. To turn it off, set `LAMINAR_TELEMETRY_DISABLED=true` on the frontend (see [Usage Telemetry](./CONFIGURATION.md#usage-telemetry)).
+
+For every connection a self-hosted deployment makes outside your infrastructure, what it is for, and how to turn it off, see [Outbound connections](https://laminar.sh/docs/self-hosting/outbound-connections).
 
 ## Common Operations
 
