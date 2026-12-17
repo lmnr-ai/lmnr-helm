@@ -1,0 +1,34 @@
+# RabbitMQ Streams for span ingest
+#
+# Moves span ingest and Quickwit indexing from quorum queues onto RabbitMQ
+# super streams, so an ingest burst queues up on broker disk instead of broker
+# memory. Read CONFIGURATION.md "RabbitMQ Streams" first: partition count and
+# retention are fixed when the streams are first created.
+#
+# Usage:
+#   helm upgrade -i laminar ./charts/laminar \
+#     -f laminar.yaml \
+#     -f examples/rabbitmq-streams.yaml
+#
+# Enabling streams restarts the RabbitMQ pod once (new plugin + listener).
+
+# Retention is derived from rabbitmq.persistence.size: half the volume is split
+# across 2 streams × 32 partitions. With the default 100Gi that's ~800 MiB per
+# partition (~50 GiB total). To give streams more disk, set a larger size at
+# first install. Changing it on an existing release fails `helm upgrade`
+# (StatefulSet volumeClaimTemplates are immutable); see "Growing the RabbitMQ
+# volume" in CONFIGURATION.md.
+
+rabbitmq:
+  streams:
+    enabled: true
+    # Must be >= the most app-server-consumer replicas you'll ever run.
+    # Cannot be changed after the first enable.
+    partitions: 32
+
+appServerConsumer:
+  resources:
+    limits:
+      # The stream readers' memory budget is derived from this limit
+      # (limit / 32, clamped to [16Mi, 128Mi] per reader).
+      memory: "4Gi"
