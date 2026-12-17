@@ -1451,6 +1451,12 @@ Choose `rabbitmq.persistence.size` before the first install if you can. On an ex
    helm upgrade -i laminar ./charts/laminar -f laminar.yaml   # with rabbitmq.persistence.size: "200Gi"
    ```
 
+   On Helm 4, run the upgrade once more with `--force-conflicts`. Helm recreates the StatefulSet with a plain create rather than server-side apply, so without this the next upgrade fails with `Apply failed with 3 conflicts: conflicts with "helm"`. It changes nothing in the StatefulSet spec and doesn't restart RabbitMQ. Later upgrades don't need it. Helm 3 doesn't have this problem.
+
+   ```bash
+   helm upgrade -i laminar ./charts/laminar -f laminar.yaml --force-conflicts
+   ```
+
 Streams that already exist keep the retention they were created with. To let them use the new space, set a policy with the new per-partition value. A policy takes precedence over the value the streams were created with:
 
 ```bash
