@@ -81,22 +81,12 @@ spec:
               value: {{ .Values.appServerConsumer.env.numClusteringWorkers | quote }}
             - name: EVENT_CLUSTERING_BATCH_QUEUE_PREFETCH_COUNT
               value: {{ .Values.appServerConsumer.env.eventClusteringBatchQueuePrefetchCount | quote }}
-            - name: NUM_SEMANTIC_EVENT_WORKERS
-              value: {{ .Values.appServerConsumer.env.numSemanticEventWorkers | quote }}
             - name: NUM_SPANS_INDEXER_WORKERS
               value: {{ .Values.appServerConsumer.env.numSpansIndexerWorkers | quote }}
             - name: SPANS_INDEXER_QUEUE_PREFETCH_COUNT
               value: {{ .Values.appServerConsumer.env.spansIndexerQueuePrefetchCount | quote }}
-            - name: NUM_SIGNAL_JOB_SUBMISSION_BATCH_WORKERS
-              value: {{ .Values.appServerConsumer.env.numSignalJobSubmissionBatchWorkers | quote }}
-            - name: NUM_SIGNAL_JOB_PENDING_BATCH_WORKERS
-              value: {{ .Values.appServerConsumer.env.numSignalJobPendingBatchWorkers | quote }}
-            - name: SIGNAL_JOB_PENDING_BATCH_SIZE
-              value: {{ .Values.appServerConsumer.env.signalJobPendingBatchSize | quote }}
             - name: SIGNAL_JOB_MAX_ALLOWED_STEPS
               value: {{ .Values.appServerConsumer.env.signalJobMaxAllowedSteps | quote }}
-            - name: SIGNAL_JOB_WAITING_QUEUE_TTL_MS
-              value: {{ .Values.appServerConsumer.env.signalJobWaitingQueueTtlMs | quote }}
             - name: ENABLE_REPORTS
               value: {{ .Values.appServerConsumer.env.enableReports | quote }}
             - name: NUM_SIGNAL_JOB_REALTIME_WORKERS
@@ -119,8 +109,6 @@ spec:
               value: {{ .Values.appServerConsumer.env.llmModelMedium | quote }}
             - name: LLM_MODEL_LARGE
               value: {{ .Values.appServerConsumer.env.llmModelLarge | quote }}
-            - name: SIGNALS_ALWAYS_USE_REALTIME
-              value: {{ .Values.appServerConsumer.env.signalsAlwaysUseRealtime | quote }}
             - name: SIGNALS_REALTIME_QUEUE_PREFETCH_COUNT
               value: {{ .Values.appServerConsumer.env.signalsRealtimeQueuePrefetchCount | quote }}
             - name: SIGNALS_BACKFILL_QUEUE_PREFETCH_COUNT
