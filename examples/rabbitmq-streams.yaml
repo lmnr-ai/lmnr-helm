@@ -12,11 +12,14 @@
 #
 # Enabling streams restarts the RabbitMQ pod once (new plugin + listener).
 
+# Retention is derived from rabbitmq.persistence.size: half the volume is split
+# across 2 streams × 32 partitions. With the default 100Gi that's ~800 MiB per
+# partition (~50 GiB total). To give streams more disk, set a larger size at
+# first install. Changing it on an existing release fails `helm upgrade`
+# (StatefulSet volumeClaimTemplates are immutable); see "Growing the RabbitMQ
+# volume" in CONFIGURATION.md.
+
 rabbitmq:
-  persistence:
-    # Retention is derived from this: half the volume is split across
-    # 2 streams × 32 partitions, here ~1.56 GiB per partition (~100 GiB total).
-    size: "200Gi"
   streams:
     enabled: true
     # Must be >= the most app-server-consumer replicas you'll ever run.

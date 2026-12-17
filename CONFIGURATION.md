@@ -1431,6 +1431,34 @@ Retention also **ignores consumer progress**: if the consumers fall further behi
 
 If you set `maxLengthBytes` explicitly, rendering fails when the total exceeds `persistence.size − config.diskFreeLimit`. A full disk would block every publisher, on queues as well as streams. With `rabbitmq.persistence.enabled: false` or an external broker (`rabbitmq.enabled: false`), the chart has no volume size to work from, so you must set `maxLengthBytes` yourself.
 
+#### Growing the RabbitMQ volume
+
+Choose `rabbitmq.persistence.size` before the first install if you can. On an existing release, changing it makes `helm upgrade` fail, because a StatefulSet's `volumeClaimTemplates` can't be changed in place. Recreating the StatefulSet doesn't grow the existing volumes either, since the template only applies to new PVCs. To grow the volume:
+
+1. Expand each RabbitMQ PVC. This needs a storage class with `allowVolumeExpansion: true`, which the chart's own `laminar-sc` class has:
+
+   ```bash
+   kubectl patch pvc laminar-rabbitmq-data-laminar-rabbitmq-0 \
+     -p '{"spec":{"resources":{"requests":{"storage":"200Gi"}}}}'
+   ```
+
+   Repeat for `-1`, `-2`, … if `rabbitmq.replicaCount` is more than 1.
+
+2. Delete the StatefulSet without deleting its pods or PVCs, then upgrade with the new size:
+
+   ```bash
+   kubectl delete statefulset laminar-rabbitmq --cascade=orphan
+   helm upgrade -i laminar ./charts/laminar -f laminar.yaml   # with rabbitmq.persistence.size: "200Gi"
+   ```
+
+Streams that already exist keep the retention they were created with. To let them use the new space, set a policy with the new per-partition value. A policy takes precedence over the value the streams were created with:
+
+```bash
+# 200Gi volume: (200Gi / 2) / (2 streams × 32 partitions) = 1677721600 bytes
+kubectl exec laminar-rabbitmq-0 -- rabbitmqctl set_policy streams-retention \
+  '^(observations|spans_indexer)_stream-' '{"max-length-bytes":1677721600}' --apply-to streams
+```
+
 ### Memory sizing (app-server-consumer)
 
 The stream readers live in `app-server-consumer`, and their buffers scale with its memory limit. Two settings bound them:
