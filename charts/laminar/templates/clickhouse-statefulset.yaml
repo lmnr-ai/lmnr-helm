@@ -55,6 +55,9 @@ spec:
           volumeMounts:
             - name: clickhouse-data
               mountPath: /var/lib/clickhouse
+            - name: clickhouse-initdb
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
             {{- if .Values.clickhouse.s3.enabled }}
             - name: clickhouse-storage-config
               mountPath: /etc/clickhouse-server/config.d/storage_config.xml
@@ -97,6 +100,10 @@ spec:
         - name: clickhouse-data
           emptyDir: {}
       {{- end }}
+        - name: clickhouse-initdb
+          configMap:
+            name: {{ include "laminar.resourceName" "clickhouse-initdb" }}
+            defaultMode: 0555
       {{- if .Values.clickhouse.s3.enabled }}
         - name: clickhouse-storage-config
           configMap:

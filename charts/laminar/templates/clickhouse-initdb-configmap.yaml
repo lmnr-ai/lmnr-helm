@@ -1,0 +1,43 @@
+{{- if .Values.clickhouse.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "laminar.resourceName" "clickhouse-initdb" }}
+  labels:
+    app: {{ include "laminar.resourceName" "clickhouse" }}
+data:
+  # Mounted at /docker-entrypoint-initdb.d. The ClickHouse image runs it only on
+  # a fresh data volume, so existing installs never run it.
+  create-readonly-user.sh: |
+    #!/bin/bash
+    # Creates the dedicated read-only user (CLICKHOUSE_RO_USER) that runs
+    # user-written SQL. The frontend grants its privileges on every boot. Always
+    # exits 0: a failure here would stop ClickHouse from starting.
+    ro_user="${CLICKHOUSE_RO_USER:-}"
+    if [ -z "$ro_user" ] || [ "$ro_user" = "${CLICKHOUSE_USER:-default}" ]; then
+      echo "read-only user: CLICKHOUSE_RO_USER is unset or the main user, nothing to create"
+      exit 0
+    fi
+    if ! [[ "$ro_user" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+      echo "read-only user: skipped, CLICKHOUSE_RO_USER is not a plain identifier"
+      exit 0
+    fi
+    if [ -z "${CLICKHOUSE_RO_PASSWORD:-}" ]; then
+      echo "read-only user: skipped, CLICKHOUSE_RO_PASSWORD is empty"
+      exit 0
+    fi
+    client=(clickhouse-client --host 127.0.0.1 -u "${CLICKHOUSE_USER:-default}" --password "${CLICKHOUSE_PASSWORD:-}")
+    # An existing user (created earlier, or defined in a users.d file, where
+    # CREATE ... IF NOT EXISTS still errors) is left exactly as it is.
+    if [ "$("${client[@]}" --param_u="$ro_user" -q "SELECT count() FROM system.users WHERE name = {u:String}" 2>/dev/null)" = "1" ]; then
+      echo "read-only user: ${ro_user} already exists, left unchanged (its password must match CLICKHOUSE_RO_PASSWORD)"
+      exit 0
+    fi
+    if "${client[@]}" --param_pw="$CLICKHOUSE_RO_PASSWORD" \
+        -q "CREATE USER IF NOT EXISTS ${ro_user} IDENTIFIED WITH sha256_password BY {pw:String}"; then
+      echo "read-only user: created ${ro_user}"
+    else
+      echo "read-only user: could not create ${ro_user} (see the error above). Create it yourself, or set CLICKHOUSE_RO_USER to an existing user."
+    fi
+    exit 0
+{{- end }}

@@ -32,14 +32,27 @@ global:
 secrets:
   enabled: true
   data:
-    NEXTAUTH_SECRET: "your-secret"
+    # REQUIRED. Generate each with `openssl rand -hex 32` and keep them: the
+    # databases keep the password they first started with, and AEAD_SECRET_KEY
+    # encrypts stored API keys. See "Required Secrets" in CONFIGURATION.md.
+    NEXTAUTH_SECRET: ""
+    AEAD_SECRET_KEY: "" # encrypts Laminar project API keys and model API keys for the playground
+    POSTGRES_PASSWORD: ""
+    CLICKHOUSE_PASSWORD: ""
+    # Dedicated read-only ClickHouse user for user-written SQL, with its own
+    # password. ClickHouse creates it on first start; keep the name stable.
+    CLICKHOUSE_RO_USER: "ch_ro_user"
+    CLICKHOUSE_RO_PASSWORD: ""
+    RABBITMQ_DEFAULT_PASS: ""
+    RABBITMQ_ERLANG_COOKIE: ""
+    # Required once Quickwit is enabled (quickwit.s3.defaultIndexRootUri):
+    # QUICKWIT_DATABASE_URL: "postgres://lmnr:<POSTGRES_PASSWORD>@laminar-postgres-service:5432/postgres"
     AWS_ACCESS_KEY_ID: "your-aws-access-key-id"
     AWS_SECRET_ACCESS_KEY: "your-secret-access-key"
     AWS_REGION: "us-east-1"
     # LLM provider API key. Required when llmProvider is "gemini" or "openai".
     # For bedrock, leave empty — AWS_* credentials are used instead.
     LLM_API_KEY: "AIzaSy..." # your Gemini / OpenAI / OpenAI-compatible key that will be used both in the frontend and app-server-consumer
-    AEAD_SECRET_KEY: "your-aead-secret (can be generated with `openssl rand -hex 32`)" # aead secret used to encrypt Laminar project api keys and model API keys for playground
     # Dedicated read-only Postgres role for SQL queries and dashboards that read
     # evaluation/dataset/signal names. See "SQL Access to Postgres Entities" in CONFIGURATION.md
     # CLICKHOUSE_POSTGRES_USER: "clickhouse_ro"

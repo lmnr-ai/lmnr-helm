@@ -19,7 +19,15 @@ Edit `laminar.yaml` and replace **all** placeholder values with your actual sett
 
 - Set `global.cloudProvider` to `aws` or `gcp`
 - Set your cloud credentials (AWS keys, Gemini API key)
-- Set `AEAD_SECRET_KEY` — generate with `openssl rand -hex 32` (used to encrypt project API keys and model API keys)
+- Set the required secrets in `secrets.data`: `NEXTAUTH_SECRET`, `AEAD_SECRET_KEY`, `POSTGRES_PASSWORD`, `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_RO_PASSWORD`, `RABBITMQ_DEFAULT_PASS`, `RABBITMQ_ERLANG_COOKIE`. The chart has no defaults for them and won't install until they're set. Generate all seven and paste the output:
+
+  ```bash
+  for k in NEXTAUTH_SECRET AEAD_SECRET_KEY POSTGRES_PASSWORD CLICKHOUSE_PASSWORD CLICKHOUSE_RO_PASSWORD RABBITMQ_DEFAULT_PASS RABBITMQ_ERLANG_COOKIE; do
+    echo "    $k: \"$(openssl rand -hex 32)\""
+  done
+  ```
+
+  Keep all of them: the databases keep the password they first started with, and `AEAD_SECRET_KEY` encrypts stored API keys.
 - Replace `<bucket-name>` and `<region>` in `clickhouse.s3` with your real S3 bucket and region
 - Replace `your-bucket-name` and `<region>` in `quickwit.s3` with your real S3 bucket and region
 - Set your availability zone(s) in `storage.storageClass.zones` (required for AWS EBS)
