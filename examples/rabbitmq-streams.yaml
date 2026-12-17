@@ -15,13 +15,13 @@
 rabbitmq:
   persistence:
     # Retention is derived from this: half the volume is split across
-    # 2 streams × 16 partitions, here ~3.1 GiB per partition (~100 GiB total).
+    # 2 streams × 32 partitions, here ~1.56 GiB per partition (~100 GiB total).
     size: "200Gi"
   streams:
     enabled: true
     # Must be >= the most app-server-consumer replicas you'll ever run.
     # Cannot be changed after the first enable.
-    partitions: 16
+    partitions: 32
 
 appServerConsumer:
   resources:

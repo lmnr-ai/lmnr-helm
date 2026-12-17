@@ -1030,8 +1030,9 @@ rabbitmq:
     #
     # Number of partitions per super stream. Keep it at least as large as the
     # most app-server-consumer replicas you will ever run (extra pods sit
-    # idle), and size it before first enabling streams.
-    partitions: 16
+    # idle), and size it before first enabling streams. The default is set
+    # high because it can't be raised later, and it matches Laminar Cloud.
+    partitions: 32
     # Replicas per partition. Empty = min(2, rabbitmq.replicaCount), or 2
     # for an external broker. Scaling RabbitMQ later does not add replicas
     # to existing streams.
@@ -1040,8 +1041,8 @@ rabbitmq:
     # (spans + indexer), so stream disk use is 2 × partitions × maxLengthBytes,
     # and with replicas a single node can hold every partition.
     # Empty = derived from rabbitmq.persistence.size: half the volume is
-    # split across all partitions of both streams (100Gi / 16 partitions →
-    # ~1.56 GiB each), and the other half is left for quorum queues and the
+    # split across all partitions of both streams (100Gi / (2 × 32) →
+    # ~800 MiB each), and the other half is left for quorum queues and the
     # disk_free_limit floor. An explicit value must fit within
     # persistence.size minus config.diskFreeLimit, or rendering fails.
     # Required when rabbitmq.enabled or rabbitmq.persistence.enabled is false.
@@ -1072,8 +1073,11 @@ rabbitmq:
       # above and are capped by RECORD COUNT: one per owned partition plus one
       # per super stream. Worst case is 2 × (partitions + 1) × this many
       # records, and each record is a whole span export batch. The client's
-      # built-in default (10000) can OOM the consumer under a backlog.
-      clientChannelCapacity: 16
+      # built-in default (10000) can OOM the consumer under a backlog. 8 keeps
+      # a single consumer that owns all 32 default partitions at ~530 records.
+      # Consumer replicas split the partitions, so with more replicas you can
+      # raise this (Laminar Cloud runs 16 with two replicas).
+      clientChannelCapacity: 8
 
 # Storage configuration
 storage:

@@ -1402,7 +1402,7 @@ The broker applies partition count, retention and replication **only when the st
 
 | Value | Default | Notes |
 |---|---|---|
-| `rabbitmq.streams.partitions` | `16` | Fixed for good: traces are hash-routed to partitions, so changing the count would re-route them mid-flight. Set it to at least the largest number of `appServerConsumer` replicas you'll ever run (extra pods sit idle). |
+| `rabbitmq.streams.partitions` | `32` | Fixed for good: traces are hash-routed to partitions, so changing the count would re-route them mid-flight. Set it to at least the largest number of `appServerConsumer` replicas you'll ever run (extra pods sit idle). The default is high for that reason, and matches Laminar Cloud. |
 | `rabbitmq.streams.maxLengthBytes` | derived from disk | Retention cap **per partition**. See [disk sizing](#disk-sizing-retention). To change it afterwards, use `rabbitmqctl set_policy`. |
 | `rabbitmq.streams.maxAgeSecs` | `43200` (12h) | Records older than this are deleted **even if never consumed**. |
 | `rabbitmq.streams.replicationFactor` | `min(2, rabbitmq.replicaCount)` | Replicas per partition. Scaling RabbitMQ later does not add replicas to existing streams. |
@@ -1423,9 +1423,9 @@ When `maxLengthBytes` is empty, the chart derives it from `rabbitmq.persistence.
 
 | `persistence.size` | partitions | `maxLengthBytes` (derived) | stream total |
 |---|---|---|---|
-| `100Gi` (default) | 16 | ~1.56 GiB | ~50 GiB |
-| `200Gi` | 16 | ~3.1 GiB | ~100 GiB |
-| `500Gi` | 16 | ~7.8 GiB | ~250 GiB |
+| `100Gi` (default) | 32 | ~800 MiB | ~50 GiB |
+| `200Gi` | 32 | ~1.56 GiB | ~100 GiB |
+| `500Gi` | 32 | ~3.9 GiB | ~250 GiB |
 
 Retention also **ignores consumer progress**: if the consumers fall further behind than the retention window, the oldest unread records are deleted. Size the volume for the longest consumer outage you want to survive at peak ingest rate.
 
@@ -1451,7 +1451,7 @@ The stream readers live in `app-server-consumer`, and their buffers scale with i
 
   If you raise the consumer's memory limit, the budget follows on the next `helm upgrade`. Unlike the topology values, it is a runtime setting.
 
-- **`rabbitmq.streams.reader.clientChannelCapacity`** (default `16`): the stream client keeps its own delivery buffers in front of that budget, capped by **record count**. There is one per owned partition plus one per stream, so the worst case is `2 × (partitions + 1) × clientChannelCapacity` records, and each record is a whole span export batch. The client's built-in default (10000) can OOM the consumer under a backlog, so the chart always sets it. If you raise `partitions` substantially, lower this or give the consumer more memory.
+- **`rabbitmq.streams.reader.clientChannelCapacity`** (default `8`): the stream client keeps its own delivery buffers in front of that budget, capped by **record count**. There is one per owned partition plus one per stream, so the worst case is `2 × (owned partitions + 1) × clientChannelCapacity` records, and each record is a whole span export batch. With one consumer replica that owns all 32 default partitions, that's about 530 records. The client's built-in default (10000) can OOM the consumer under a backlog, so the chart always sets it. Consumer replicas split the partitions between them, so with several replicas you can raise this (Laminar Cloud runs `16` with two replicas). If you raise `partitions`, lower this or give the consumer more memory.
 
 The queue workers keep running alongside the stream readers (they drain any queue backlog and handle the fallback path), so leave headroom for them as well.
 
