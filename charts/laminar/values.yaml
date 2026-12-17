@@ -293,7 +293,8 @@ frontend:
     nextPublicUrl: ""
     redisUrl: "redis://laminar-redis-service:6379"
     quickwitSearchUrl: "http://laminar-quickwit-searcher:7280"
-    # LLM provider for AI features (chat-with-trace, SQL-with-AI, signals).
+    # LLM provider for chat-with-trace and SQL-with-AI. Signals use the LLM
+    # profiles added in the app instead.
     # One of: "openai" | "gemini" | "bedrock". openai and gemini read
     # LLM_API_KEY (and optional LLM_BASE_URL); bedrock reads AWS_ACCESS_KEY_ID /
     # AWS_SECRET_ACCESS_KEY / AWS_REGION from secrets.
@@ -453,8 +454,9 @@ appServer:
     redisUrl: "redis://laminar-redis-service:6379"
     # Override global.nextPublicUrl for the app-server pod only. Leave empty to use global.nextPublicUrl.
     nextPublicUrl: ""
-    # LLM provider (one of "openai" | "gemini" | "bedrock"). Required when the
-    # signals feature is enabled. openai/gemini read LLM_API_KEY; bedrock reads
+    # LLM provider (one of "openai" | "gemini" | "bedrock") for server-side AI
+    # features. Signals use the LLM profiles added in the app; only Signals created
+    # before profiles existed fall back to it. openai/gemini read LLM_API_KEY; bedrock reads
     # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_REGION from secrets.
     llmProvider: "gemini"
     # Optional base URL override (OpenAI-compatible gateways or custom Gemini endpoints).
@@ -543,7 +545,9 @@ appServerConsumer:
     signalsBackfillQueuePrefetchCount: "1"
     rabbitmqMaxChannelPoolSize: "128"
     rabbitmqAutoReconnect: "true"
-    # LLM provider for signals (one of "openai" | "gemini" | "bedrock").
+    # LLM provider for server-side AI features (one of "openai" | "gemini" | "bedrock").
+    # Signals use the LLM profiles added in the app; only Signals created before
+    # profiles existed fall back to it.
     # openai/gemini read LLM_API_KEY; bedrock reads AWS_* creds from secrets.
     llmProvider: "gemini"
     # Optional base URL override (OpenAI-compatible gateways or custom Gemini endpoints).
