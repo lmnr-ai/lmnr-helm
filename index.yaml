@@ -3,6 +3,16 @@ entries:
   laminar:
   - apiVersion: v2
     appVersion: latest
+    created: "2026-12-17T15:09:43.052471211Z"
+    description: Helm chart for deploying the Laminar platform to kubernetes
+    digest: fc72df226213c94ba9b6854e4b8b2455d5a589da5792b86b0d8af3379e79257f
+    name: laminar
+    type: application
+    urls:
+    - https://github.com/lmnr-ai/lmnr-helm/releases/download/laminar-0.3.6/laminar-0.3.6.tgz
+    version: 0.3.6
+  - apiVersion: v2
+    appVersion: latest
     created: "2026-11-25T10:42:48.107371695Z"
     description: Helm chart for deploying the Laminar platform to kubernetes
     digest: b9d404e115bae497eee2b08528d53727fb2e53edac90264ed80c8c50655a2e2d
@@ -291,4 +301,4 @@ entries:
     urls:
     - https://lmnr-ai.github.io/lmnr-helm/laminar-0.1.2.tgz
     version: 0.1.2
-generated: "2026-11-25T10:42:48.10765901Z"
+generated: "2026-12-17T15:09:43.052804695Z"
