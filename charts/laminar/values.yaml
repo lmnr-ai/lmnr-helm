@@ -530,12 +530,7 @@ appServerConsumer:
     numBrowserEventsWorkers: "8"
     numNotificationWorkers: "4"
     numClusteringWorkers: "8"
-    numSemanticEventWorkers: "1"
-    numSignalJobSubmissionBatchWorkers: "8"
-    numSignalJobPendingBatchWorkers: "8"
-    signalJobPendingBatchSize: "64"
     signalJobMaxAllowedSteps: "10"
-    signalJobWaitingQueueTtlMs: "300000"
     numSignalJobRealtimeWorkers: "4"
     numSignalJobBackfillWorkers: "4"
     numReportsWorkers: "2"
@@ -560,9 +555,6 @@ appServerConsumer:
     llmModelSmall: ""
     llmModelMedium: ""
     llmModelLarge: ""
-    # if the provider supports batch API, we prefer that. Can be overriden
-    # globally by this control
-    signalsAlwaysUseRealtime: "false"
     redisUrl: "redis://laminar-redis-service:6379"
     # Override global.nextPublicUrl for the app-server-consumer pod only. Leave empty to use global.nextPublicUrl.
     nextPublicUrl: ""
