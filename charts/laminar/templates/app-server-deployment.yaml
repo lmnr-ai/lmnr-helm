@@ -117,6 +117,9 @@ spec:
               value: {{ .Values.appServer.env.llmModelMedium | quote }}
             - name: LLM_MODEL_LARGE
               value: {{ .Values.appServer.env.llmModelLarge | quote }}
+            {{- /* Submitting a backfill starts its first runs from this pod, so it needs the consumer's limit. */}}
+            - name: SIGNALS_BACKFILL_WINDOW
+              value: {{ .Values.appServerConsumer.env.signalsBackfillWindow | quote }}
             {{- if .Values.piiRedactor.enabled }}
             - name: PII_REDACTOR_URL
               value: http://{{ include "laminar.resourceName" "pii-redactor-service" }}:{{ .Values.piiRedactor.service.port }}
