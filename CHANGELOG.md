@@ -7,7 +7,9 @@ recorded here; see the git history for the full picture.
 
 ## 0.4.0
 
-**Requires app-server image `0.1.965` or newer (or `latest`).**
+**Requires app-server image `0.1.965` or newer (or `latest`).** The chart
+hard-fails at render time if `images.appServer.tag` is an older semver tag.
+Other tags (`latest`, branch names, digests) are not checked.
 
 **Signals run on one worker pool.** In `appServerConsumer.env`,
 `numSignalStepWorkers` (default `"8"`) replaces `numSignalJobRealtimeWorkers` and

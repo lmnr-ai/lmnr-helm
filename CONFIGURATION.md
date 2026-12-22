@@ -75,14 +75,14 @@ images:
 ```yaml
 images:
   frontend:
-    tag: "0.1.628"
+    tag: "0.1.965"
   appServer:
-    tag: "0.1.628"
+    tag: "0.1.965"
 ```
 
 Available tags are listed under the [Packages tab on GitHub](https://github.com/orgs/lmnr-ai/packages). The frontend and app server are released together — keep their tags in sync.
 
-Chart `0.2.0+` requires an app-server tag of `0.1.628` or newer (the query-engine was folded into the app-server image). The chart hard-fails at render time if you pin an older semver tag. See [CHANGELOG.md](CHANGELOG.md).
+Chart `0.4.0+` requires an app-server tag of `0.1.965` or newer (older images ignore the chart's Signals worker settings). The chart hard-fails at render time if you pin an older semver tag. See [CHANGELOG.md](CHANGELOG.md).
 
 When pinning to a tag that does not change content, you can also drop `pullPolicy: Always` to avoid an extra registry round-trip on every pod start:
 
@@ -104,8 +104,8 @@ Replace `latest` with the tag you intend to deploy. To use a private mirror, ret
 
 ```bash
 # Example: mirror to your own registry
-docker tag ghcr.io/lmnr-ai/frontend-ee:0.1.546 my-registry.example.com/laminar/frontend-ee:0.1.628
-docker push my-registry.example.com/laminar/frontend-ee:0.1.628
+docker tag ghcr.io/lmnr-ai/frontend-ee:0.1.965 my-registry.example.com/laminar/frontend-ee:0.1.965
+docker push my-registry.example.com/laminar/frontend-ee:0.1.965
 # Repeat for app-server-ee
 ```
 
@@ -115,9 +115,9 @@ images:
   repository: "my-registry.example.com/laminar"
   pullPolicy: IfNotPresent
   frontend:
-    tag: "0.1.546"
+    tag: "0.1.965"
   appServer:
-    tag: "0.1.628"
+    tag: "0.1.965"
 ```
 
 If the mirror requires authentication, the pods need an `imagePullSecrets` entry on the ServiceAccount they run as. The chart does not template this today — create a `docker-registry` secret and patch the default ServiceAccount manually:
