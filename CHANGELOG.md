@@ -5,6 +5,24 @@ operator action beyond a routine `helm upgrade`, or that drop compatibility with
 older image tags. Non-breaking changes (new options, fixes, defaults) are not
 recorded here; see the git history for the full picture.
 
+## 0.4.0
+
+**Requires app-server image `0.1.965` or newer (or `latest`).**
+
+**Signals run on one worker pool.** In `appServerConsumer.env`,
+`numSignalStepWorkers` (default `"8"`) replaces `numSignalJobRealtimeWorkers` and
+`numSignalJobBackfillWorkers`, which were `"4"` each. The new
+`signalsBackfillWindow` (default `"4"`) limits how many backfill runs are in
+progress at once, across all consumer pods.
+
+Action required only if you changed the old values, which are now ignored:
+
+- Set `numSignalStepWorkers` to the sum of your two old worker counts.
+- Set `signalsBackfillWindow` to your old backfill worker count times
+  `appServerConsumer.replicaCount`.
+- Remove `signalsRealtimeQueuePrefetchCount` and
+  `signalsBackfillQueuePrefetchCount`. They have no replacement.
+
 ## 0.2.0
 
 **Requires app-server image `0.1.628` or newer (or `latest`).**

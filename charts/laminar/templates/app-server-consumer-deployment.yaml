@@ -89,10 +89,10 @@ spec:
               value: {{ .Values.appServerConsumer.env.signalJobMaxAllowedSteps | quote }}
             - name: ENABLE_REPORTS
               value: {{ .Values.appServerConsumer.env.enableReports | quote }}
-            - name: NUM_SIGNAL_JOB_REALTIME_WORKERS
-              value: {{ .Values.appServerConsumer.env.numSignalJobRealtimeWorkers | quote }}
-            - name: NUM_SIGNAL_JOB_BACKFILL_WORKERS
-              value: {{ .Values.appServerConsumer.env.numSignalJobBackfillWorkers | quote }}
+            - name: NUM_SIGNAL_STEP_WORKERS
+              value: {{ .Values.appServerConsumer.env.numSignalStepWorkers | quote }}
+            - name: SIGNALS_BACKFILL_WINDOW
+              value: {{ .Values.appServerConsumer.env.signalsBackfillWindow | quote }}
             - name: NUM_REPORTS_WORKERS
               value: {{ .Values.appServerConsumer.env.numReportsWorkers | quote }}
             - name: LLM_PROVIDER
@@ -109,10 +109,6 @@ spec:
               value: {{ .Values.appServerConsumer.env.llmModelMedium | quote }}
             - name: LLM_MODEL_LARGE
               value: {{ .Values.appServerConsumer.env.llmModelLarge | quote }}
-            - name: SIGNALS_REALTIME_QUEUE_PREFETCH_COUNT
-              value: {{ .Values.appServerConsumer.env.signalsRealtimeQueuePrefetchCount | quote }}
-            - name: SIGNALS_BACKFILL_QUEUE_PREFETCH_COUNT
-              value: {{ .Values.appServerConsumer.env.signalsBackfillQueuePrefetchCount | quote }}
             - name: RABBITMQ_MAX_CHANNEL_POOL_SIZE
               value: {{ .Values.appServerConsumer.env.rabbitmqMaxChannelPoolSize | quote }}
             - name: RABBITMQ_AUTO_RECONNECT

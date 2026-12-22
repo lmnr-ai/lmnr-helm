@@ -531,13 +531,15 @@ appServerConsumer:
     numNotificationWorkers: "4"
     numClusteringWorkers: "8"
     signalJobMaxAllowedSteps: "10"
-    numSignalJobRealtimeWorkers: "4"
-    numSignalJobBackfillWorkers: "4"
+    # Signal runs each consumer pod works on at once, for new traces and backfills alike.
+    numSignalStepWorkers: "8"
+    # Backfill runs in progress at once, across all consumer pods. Backfills go ahead of
+    # new traces, so keep this below numSignalStepWorkers x replicaCount, or a backfill
+    # takes every worker and Signals on new traces wait for it to finish.
+    signalsBackfillWindow: "4"
     numReportsWorkers: "2"
     spansIndexerQueuePrefetchCount: "1"
     eventClusteringBatchQueuePrefetchCount: "2"
-    signalsRealtimeQueuePrefetchCount: "1"
-    signalsBackfillQueuePrefetchCount: "1"
     rabbitmqMaxChannelPoolSize: "128"
     rabbitmqAutoReconnect: "true"
     # LLM provider for server-side AI features (one of "openai" | "gemini" | "bedrock").
