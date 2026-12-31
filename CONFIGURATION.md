@@ -25,6 +25,7 @@ This guide covers advanced configuration options for the Laminar Helm chart.
 - [Storage Configuration](#storage-configuration)
 - [ClickHouse S3 Storage](#clickhouse-s3-storage)
 - [Quickwit Storage Backend](#quickwit-storage-backend)
+- [IAM Roles on EKS](#iam-roles-on-eks)
 - [RabbitMQ Streams](#rabbitmq-streams)
 - [PII Redaction](#pii-redaction)
 - [Node Placement](#node-placement)
@@ -1200,7 +1201,7 @@ clickhouse:
     enabled: true
     endpoint: "https://my-bucket.s3.us-east-1.amazonaws.com/"
     region: "us-east-1"
-    useEnvironmentCredentials: true # Use IAM role
+    useEnvironmentCredentials: true # Use IAM role (see "IAM Roles on EKS")
     cache:
       enabled: true
       maxSize: "50Gi"
@@ -1318,7 +1319,7 @@ quickwit:
     region: "us-east-1"
 ```
 
-On EKS, credentials come from the node's IAM instance role via the AWS metadata service — no extra env vars needed.
+On EKS, credentials come from the node's IAM instance role via the AWS metadata service — no extra env vars needed. To give Quickwit a role of its own instead, see [IAM Roles on EKS](#iam-roles-on-eks).
 
 ### Quickwit on GCS (GKE)
 
@@ -1374,6 +1375,66 @@ When `global.cloudProvider: gcp`, the chart auto-fills `quickwit.s3.flavor: "gcs
 A complete example also lives in [`examples/quickwit-gcs-storage.yaml`](./examples/quickwit-gcs-storage.yaml).
 
 See [Quickwit's storage configuration reference](https://quickwit.io/docs/configuration/storage-config) for the full list of supported flavors.
+
+## IAM Roles on EKS
+
+ClickHouse and Quickwit can each run under their own ServiceAccount, so each can have an IAM role that only reaches its own bucket. No AWS keys are stored in the cluster for them, and the node role doesn't need S3 access.
+
+```yaml
+secrets:
+  data:
+    AWS_ACCESS_KEY_ID: ""
+    AWS_SECRET_ACCESS_KEY: ""
+
+clickhouse:
+  serviceAccount:
+    create: true # creates "laminar-clickhouse"
+    annotations:
+      eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT:role/laminar-clickhouse"
+  s3:
+    useEnvironmentCredentials: true
+
+quickwit:
+  serviceAccount: # "laminar-quickwit", created by default
+    annotations:
+      eks.amazonaws.com/role-arn: "arn:aws:iam::ACCOUNT:role/laminar-quickwit"
+```
+
+A complete example is in `examples/eks-iam-roles.yaml`.
+
+- **IRSA:** the role's trust policy must allow the ServiceAccount, e.g. `system:serviceaccount:default:laminar-clickhouse`.
+- **EKS Pod Identity:** leave out the annotations and associate each role with its ServiceAccount.
+- **Your own ServiceAccount:** set `serviceAccount.create: false` and `serviceAccount.name`.
+
+**IAM permissions:** ClickHouse needs the policy under [ClickHouse S3 Storage](#clickhouse-s3-storage). Quickwit needs the same actions on its own bucket, plus `s3:ListMultipartUploadParts` and `s3:AbortMultipartUpload`.
+
+**If other pods still need AWS keys** (e.g. for Bedrock), keep them in `secrets.data` and blank them for both services. Otherwise Quickwit uses the keys instead of its role, and so does ClickHouse with EKS Pod Identity:
+
+```yaml
+clickhouse:
+  extraEnv:
+    - name: AWS_ACCESS_KEY_ID
+      value: ""
+    - name: AWS_SECRET_ACCESS_KEY
+      value: ""
+
+quickwit:
+  extraEnv:
+    - name: AWS_ACCESS_KEY_ID
+      value: ""
+    - name: AWS_SECRET_ACCESS_KEY
+      value: ""
+```
+
+**On a running install**, pods only get a role's credentials when they are created. Changing `serviceAccount.annotations` restarts the affected pods. The chart can't see a change made outside it (a Pod Identity association, or annotations on your own ServiceAccount), so restart the pods yourself after one:
+
+```bash
+kubectl rollout restart statefulset/laminar-clickhouse
+kubectl rollout restart statefulset/laminar-quickwit-indexer statefulset/laminar-quickwit-searcher \
+  deployment/laminar-quickwit-janitor deployment/laminar-quickwit-metastore
+```
+
+**With AWS Secrets Manager or Vault**, the ClickHouse pod mounts the secrets volume under its own ServiceAccount. Its IAM role also needs `secretsmanager:GetSecretValue`, or its ServiceAccount must be allowed in the Vault role.
 
 ## RabbitMQ Streams
 
@@ -1647,6 +1708,7 @@ The defaults add about 20 seconds per frontend pod to a rollout. If your load ba
 See the [examples/](./examples/) directory for complete configuration examples:
 
 - `clickhouse-s3-storage.yaml` - ClickHouse with S3 backend
+- `eks-iam-roles.yaml` - Separate IAM roles for ClickHouse and Quickwit on EKS
 - `mixed-storage-classes.yaml` - Different storage classes per service
 - `multiple-node-groups.yaml` - Deploy to different node groups
 - `secrets/` - Secret management examples (AWS, Vault, mixed)

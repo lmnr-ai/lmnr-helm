@@ -1,0 +1,35 @@
+# ClickHouse and Quickwit on EKS with their own IAM roles (no AWS keys)
+#
+# Each service gets its own ServiceAccount and role, so each role only needs
+# access to that service's bucket. The IAM policies are in CONFIGURATION.md
+# under "IAM Roles on EKS".
+#
+# This example uses IRSA. With EKS Pod Identity, leave out both `annotations`
+# blocks and associate the roles with the ServiceAccounts `laminar-clickhouse`
+# and `laminar-quickwit` instead.
+
+secrets:
+  data:
+    # Every pod gets these as environment variables, and they can be used in
+    # preference to a role. If other pods still need keys (e.g. for Bedrock),
+    # see "IAM Roles on EKS" in CONFIGURATION.md.
+    AWS_ACCESS_KEY_ID: ""
+    AWS_SECRET_ACCESS_KEY: ""
+
+clickhouse:
+  serviceAccount:
+    create: true
+    annotations:
+      eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/laminar-clickhouse"
+  s3:
+    endpoint: "https://my-clickhouse-bucket.s3.us-east-1.amazonaws.com/"
+    region: "us-east-1"
+    useEnvironmentCredentials: true
+
+quickwit:
+  serviceAccount:
+    annotations:
+      eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/laminar-quickwit"
+  s3:
+    defaultIndexRootUri: "s3://my-quickwit-bucket/indexes"
+    region: "us-east-1"

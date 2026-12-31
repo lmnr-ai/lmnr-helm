@@ -43,6 +43,18 @@ Run Quickwit's full-text search index against Google Cloud Storage instead of AW
 helm upgrade -i laminar .. -f ../laminar.yaml -f quickwit-gcs-storage.yaml
 ```
 
+### IAM Roles on EKS (`eks-iam-roles.yaml`)
+
+Give ClickHouse and Quickwit separate IAM roles for their S3 buckets instead of AWS keys.
+
+**Use case:** EKS clusters where long-lived AWS keys or shared node roles aren't allowed.
+
+**Prerequisites:** Two IAM roles, set up for IRSA or EKS Pod Identity. See [CONFIGURATION.md — IAM Roles on EKS](../CONFIGURATION.md#iam-roles-on-eks).
+
+```bash
+helm upgrade -i laminar .. -f ../laminar.yaml -f eks-iam-roles.yaml
+```
+
 ### RabbitMQ Streams (`rabbitmq-streams.yaml`)
 
 Move span ingest and Quickwit indexing from RabbitMQ quorum queues to RabbitMQ super streams.

@@ -591,6 +591,16 @@ appServerConsumer:
 quickwit:
   enabled: true
   clusterId: "default-quickwit"
+  # ServiceAccount for the indexer, janitor, metastore and searcher. Annotate it
+  # to attach an IAM role for the index bucket. See "IAM Roles on EKS" in
+  # CONFIGURATION.md.
+  serviceAccount:
+    create: true
+    # Defaults to "laminar-quickwit". To use an account you created yourself, set
+    # create: false and its name here.
+    name: ""
+    annotations: {}
+    # eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/laminar-quickwit
   # Node scheduling configuration
   nodeSelector: {}
   affinity: {}
@@ -873,6 +883,17 @@ clickhouse:
     # Storage class name - if empty, uses default storage class
     storageClass: ""
     size: "50Gi"
+  # ServiceAccount for the ClickHouse pod. By default ClickHouse runs under the
+  # account the other pods share. Set create: true to give it its own, e.g. to
+  # attach an IAM role that can only reach the ClickHouse bucket (use it with
+  # s3.useEnvironmentCredentials: true). See "IAM Roles on EKS" in CONFIGURATION.md.
+  serviceAccount:
+    create: false
+    # Defaults to "laminar-clickhouse" when create is true. To use an account you
+    # created yourself, leave create: false and set its name here.
+    name: ""
+    annotations: {}
+    # eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/laminar-clickhouse
   # S3 storage configuration for separation of storage and compute
   # When enabled, ClickHouse will store data in S3 instead of local disks
   s3:

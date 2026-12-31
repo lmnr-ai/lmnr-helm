@@ -42,8 +42,11 @@ spec:
         # applies here because Quickwit's node.yaml is mounted via
         # subPath, which never receives live ConfigMap updates.
         checksum/config: {{ include (print $.Template.BasePath "/quickwit-configmap.yaml") . | sha256sum }}
+        {{- with include "lmnr.serviceAccountChecksum" .Values.quickwit.serviceAccount }}
+        {{- . | nindent 8 }}
+        {{- end }}
     spec:
-      serviceAccountName: {{ include "laminar.resourceName" "quickwit" }}
+      serviceAccountName: {{ include "lmnr.quickwit.serviceAccountName" . }}
       securityContext:
         fsGroup: 1005
       containers:

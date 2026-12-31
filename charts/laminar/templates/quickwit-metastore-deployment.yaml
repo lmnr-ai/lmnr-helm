@@ -22,8 +22,11 @@ spec:
         app.kubernetes.io/component: metastore
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/quickwit-configmap.yaml") . | sha256sum }}
+        {{- with include "lmnr.serviceAccountChecksum" .Values.quickwit.serviceAccount }}
+        {{- . | nindent 8 }}
+        {{- end }}
     spec:
-      serviceAccountName: {{ include "laminar.resourceName" "quickwit" }}
+      serviceAccountName: {{ include "lmnr.quickwit.serviceAccountName" . }}
       securityContext:
         fsGroup: 1005
       {{- if .Values.quickwit.metastore.waitForDependencies.enabled }}
