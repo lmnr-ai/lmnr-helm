@@ -212,6 +212,28 @@ Return the appropriate service account name for secrets
 {{- end }}
 
 {{/*
+ServiceAccount for the ClickHouse pod. Defaults to the account shared by the
+other pods. clickhouse.serviceAccount gives ClickHouse its own account, so an
+IAM role with access to its S3 bucket is not shared with every pod.
+*/}}
+{{- define "lmnr.clickhouse.serviceAccountName" -}}
+{{- if .Values.clickhouse.serviceAccount.name }}
+{{- .Values.clickhouse.serviceAccount.name }}
+{{- else if .Values.clickhouse.serviceAccount.create }}
+{{- include "laminar.resourceName" "clickhouse" }}
+{{- else }}
+{{- include "lmnr.secrets.serviceAccountName" . }}
+{{- end }}
+{{- end }}
+
+{{/*
+ServiceAccount for the Quickwit pods that read or write the index bucket.
+*/}}
+{{- define "lmnr.quickwit.serviceAccountName" -}}
+{{- .Values.quickwit.serviceAccount.name | default (include "laminar.resourceName" "quickwit") }}
+{{- end }}
+
+{{/*
 Generate envFrom for loading secrets from all applicable sources
 */}}
 {{- define "lmnr.secrets.envFrom" -}}
