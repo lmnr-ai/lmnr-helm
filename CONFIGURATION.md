@@ -1408,15 +1408,30 @@ A complete example is in `examples/eks-iam-roles.yaml`.
 
 **IAM permissions:** ClickHouse needs the policy under [ClickHouse S3 Storage](#clickhouse-s3-storage). Quickwit needs the same actions on its own bucket, plus `s3:ListMultipartUploadParts` and `s3:AbortMultipartUpload`.
 
-**If other pods still need AWS keys** (e.g. for Bedrock), keep them in `secrets.data` and blank them for Quickwit, which otherwise uses the keys instead of its role:
+**If other pods still need AWS keys** (e.g. for Bedrock), keep them in `secrets.data` and blank them for both services. Otherwise Quickwit uses the keys instead of its role, and so does ClickHouse with EKS Pod Identity:
 
 ```yaml
+clickhouse:
+  extraEnv:
+    - name: AWS_ACCESS_KEY_ID
+      value: ""
+    - name: AWS_SECRET_ACCESS_KEY
+      value: ""
+
 quickwit:
   extraEnv:
     - name: AWS_ACCESS_KEY_ID
       value: ""
     - name: AWS_SECRET_ACCESS_KEY
       value: ""
+```
+
+**On a running install**, pods only get a role's credentials when they are created. Changing `serviceAccount.annotations` restarts the affected pods. The chart can't see a change made outside it (a Pod Identity association, or annotations on your own ServiceAccount), so restart the pods yourself after one:
+
+```bash
+kubectl rollout restart statefulset/laminar-clickhouse
+kubectl rollout restart statefulset/laminar-quickwit-indexer statefulset/laminar-quickwit-searcher \
+  deployment/laminar-quickwit-janitor deployment/laminar-quickwit-metastore
 ```
 
 **With AWS Secrets Manager or Vault**, the ClickHouse pod mounts the secrets volume under its own ServiceAccount. Its IAM role also needs `secretsmanager:GetSecretValue`, or its ServiceAccount must be allowed in the Vault role.

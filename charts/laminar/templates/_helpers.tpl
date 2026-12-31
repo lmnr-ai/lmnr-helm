@@ -227,6 +227,18 @@ IAM role with access to its S3 bucket is not shared with every pod.
 {{- end }}
 
 {{/*
+Pod annotation that restarts a workload when its ServiceAccount annotations
+change. EKS injects IRSA credentials only when a pod is created, so running
+pods would otherwise keep their old credentials. Empty without annotations.
+Usage: {{ include "lmnr.serviceAccountChecksum" .Values.quickwit.serviceAccount }}
+*/}}
+{{- define "lmnr.serviceAccountChecksum" -}}
+{{- if and .create .annotations -}}
+checksum/service-account: {{ .annotations | toYaml | sha256sum }}
+{{- end -}}
+{{- end }}
+
+{{/*
 ServiceAccount for the Quickwit pods that read or write the index bucket.
 */}}
 {{- define "lmnr.quickwit.serviceAccountName" -}}

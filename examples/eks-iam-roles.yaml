@@ -10,8 +10,8 @@
 
 secrets:
   data:
-    # Every pod gets these as environment variables, and Quickwit uses them in
-    # preference to its role. If other pods still need keys (e.g. for Bedrock),
+    # Every pod gets these as environment variables, and they can be used in
+    # preference to a role. If other pods still need keys (e.g. for Bedrock),
     # see "IAM Roles on EKS" in CONFIGURATION.md.
     AWS_ACCESS_KEY_ID: ""
     AWS_SECRET_ACCESS_KEY: ""

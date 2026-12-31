@@ -30,6 +30,10 @@ spec:
     metadata:
       labels:
         app: {{ include "laminar.resourceName" "clickhouse" }}
+      {{- with include "lmnr.serviceAccountChecksum" .Values.clickhouse.serviceAccount }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
     spec:
       serviceAccountName: {{ include "lmnr.clickhouse.serviceAccountName" . }}
       containers:
